@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FastForward
@@ -550,6 +551,7 @@ fun FullScreenAudioPlayerOverlay(
     onSeek: (Int) -> Unit,
     onSeekMs: (Long) -> Unit = {},
     onSpeedChange: (Float) -> Unit,
+    onVolumeChange: (Float) -> Unit = {},
     onVoiceGenderChange: (String) -> Unit,
     onToggleRepeat: () -> Unit,
     onToggleAutoNext: () -> Unit,
@@ -860,6 +862,35 @@ fun FullScreenAudioPlayerOverlay(
                         )
                     )
                 }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Volume Control
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume", tint = BrightGold, modifier = Modifier.size(20.dp))
+                Slider(
+                    value = ttsState.volume,
+                    onValueChange = onVolumeChange,
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = BrightGold,
+                        activeTrackColor = BrightGold,
+                        inactiveTrackColor = SoftIvory.copy(alpha = 0.25f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("story_player_volume_slider")
+                )
+                Text(
+                    text = "${(ttsState.volume * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SoftIvory.copy(alpha = 0.85f)
+                )
             }
 
             Spacer(Modifier.height(12.dp))

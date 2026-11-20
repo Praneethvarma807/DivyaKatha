@@ -52,6 +52,8 @@ sealed class AppRoute(val routeId: String) {
     data object AnimatedStories : AppRoute("animated_stories")
     data object Wallpapers : AppRoute("wallpapers")
     data object Quizzes : AppRoute("quizzes")
+    data object PrayerJournal : AppRoute("prayer_journal")
+    data object VrathamTracker : AppRoute("vratham_tracker")
 }
 
 data class StoryCategory(

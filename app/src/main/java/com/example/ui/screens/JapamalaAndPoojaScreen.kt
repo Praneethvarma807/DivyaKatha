@@ -33,12 +33,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -48,10 +51,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,6 +90,9 @@ import com.example.ui.theme.SoftIvory
 import com.example.ui.theme.TempleGold
 import com.example.ui.theme.TempleMaroonDark
 import com.example.viewmodel.DivyaKathaluViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -104,6 +112,9 @@ fun JapamalaScreen(
 
     val mantras = viewModel.repository.mantras
     val activeMantra = mantras[japaState.selectedMantraIndex]
+    val usingCustomMantra = japaState.useCustomMantra && settings.customMantraText.isNotBlank()
+    var showResetConfirm by remember { mutableStateOf(false) }
+    var showCustomMantraDialog by remember { mutableStateOf(false) }
     var pulseTrigger by remember { mutableStateOf(false) }
     val beadScale by animateFloatAsState(
         targetValue = if (pulseTrigger) 1.07f else 1.0f,
@@ -111,6 +122,19 @@ fun JapamalaScreen(
         finishedListener = { pulseTrigger = false },
         label = "bead_pulse"
     )
+
+    val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date()) }
+    val currentMonthPrefix = remember(todayKey) { todayKey.take(7) }
+    val persistedTodayBeads = remember(sessions, todayKey) {
+        sessions.filter { it.dateKey == todayKey }.sumOf { it.beadCount }
+    }
+    val monthlyBeads = remember(sessions, currentMonthPrefix) {
+        sessions.filter { it.dateKey.startsWith(currentMonthPrefix) }.sumOf { it.beadCount } + japaState.currentBeadCount
+    }
+    val monthlyMalas = remember(sessions, currentMonthPrefix) {
+        sessions.filter { it.dateKey.startsWith(currentMonthPrefix) }.sumOf { it.completedMalas }
+    }
+    val displayedTodayBeads = (persistedTodayBeads + japaState.currentBeadCount).coerceAtLeast(japaState.totalBeadsToday)
 
     fun triggerHaptic(strong: Boolean) {
         if (!settings.vibrationEnabled) return
@@ -172,12 +196,12 @@ fun JapamalaScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Mantra Selector
+            // Mantra Selector + Custom Mantra option
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(mantras) { idx, mantra ->
                         FilterChip(
-                            selected = idx == japaState.selectedMantraIndex,
+                            selected = !usingCustomMantra && idx == japaState.selectedMantraIndex,
                             onClick = { viewModel.selectMantra(idx) },
                             label = { Text(mantra.nameTelugu) },
                             colors = FilterChipDefaults.filterChipColors(
@@ -186,17 +210,56 @@ fun JapamalaScreen(
                             )
                         )
                     }
+                    item {
+                        FilterChip(
+                            selected = usingCustomMantra,
+                            onClick = {
+                                if (settings.customMantraText.isBlank()) {
+                                    showCustomMantraDialog = true
+                                } else {
+                                    viewModel.selectCustomMantraMode(true)
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("స్వీయ మంత్రం") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SaffronOrange,
+                                selectedLabelColor = SoftIvory
+                            ),
+                            modifier = Modifier.testTag("japamala_custom_mantra_chip")
+                        )
+                    }
                 }
             }
 
             // Active Mantra Text Card
             item {
                 TempleCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(activeMantra.deityTelugu, style = MaterialTheme.typography.labelMedium, color = SaffronOrange)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (usingCustomMantra) "మీ స్వీయ మంత్రం" else activeMantra.deityTelugu,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SaffronOrange
+                        )
+                        TextButton(onClick = { showCustomMantraDialog = true }) {
+                            Text(if (settings.customMantraText.isBlank()) "స్వీయ మంత్రం చేర్చు" else "మార్చు")
+                        }
+                    }
+                    Text(
+                        text = if (usingCustomMantra) settings.customMantraText else activeMantra.mantraTextTelugu,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     Spacer(Modifier.height(4.dp))
-                    Text(activeMantra.mantraTextTelugu, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(4.dp))
-                    Text(activeMantra.benefitTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = if (usingCustomMantra) "మీరు ఎంచుకున్న వ్యక్తిగత భక్తి మంత్రం (లోకల్ డివైస్‌లో భద్రపరచబడింది)." else activeMantra.benefitTelugu,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
@@ -266,15 +329,16 @@ fun JapamalaScreen(
                 }
             }
 
-            // Daily Goal Progress & Reset Actions
+            // Daily Goal Progress, Target Selector & Increment/Decrement/Confirmed Reset Actions
             item {
-                val dailyProgress = (japaState.totalBeadsToday.toFloat() / settings.dailyMantraGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val dailyProgress = (displayedTodayBeads.toFloat() / settings.dailyMantraGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val goalOptions = listOf(108, 216, 324, 1008)
                 TempleCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("నేటి లక్ష్యం: ${japaState.totalBeadsToday} / ${settings.dailyMantraGoal}", style = MaterialTheme.typography.titleSmall)
+                        Text("నేటి లక్ష్యం: $displayedTodayBeads / ${settings.dailyMantraGoal}", style = MaterialTheme.typography.titleSmall)
                         Text("పూర్తయిన మాలలు: ${japaState.completedMalasToday}", style = MaterialTheme.typography.labelMedium, color = SaffronOrange)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -286,20 +350,43 @@ fun JapamalaScreen(
                             .clip(RoundedCornerShape(6.dp)),
                         color = SaffronOrange
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text("రోజువారీ జప లక్ష్యం:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(4.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(goalOptions) { goal ->
+                            FilterChip(
+                                selected = settings.dailyMantraGoal == goal,
+                                onClick = { viewModel.updateDailyMantraGoal(goal) },
+                                label = { Text("$goal") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DeepMaroon,
+                                    selectedLabelColor = BrightGold
+                                )
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { viewModel.savePartialMantraSessionAndReset() },
+                            onClick = { viewModel.decrementJapamalaBead() },
+                            enabled = japaState.currentBeadCount > 0,
+                            modifier = Modifier.testTag("japamala_decrement_button")
+                        ) {
+                            Icon(Icons.Default.Remove, contentDescription = "-1", modifier = Modifier.size(18.dp))
+                        }
+                        OutlinedButton(
+                            onClick = { showResetConfirm = true },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("japamala_reset_button")
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("సేవ్ & రీసెట్")
+                            Spacer(Modifier.width(4.dp))
+                            Text("రీసెట్")
                         }
                         Button(
                             onClick = {
@@ -313,6 +400,31 @@ fun JapamalaScreen(
                                 .testTag("japamala_count_button")
                         ) {
                             Text("+1 జపం")
+                        }
+                    }
+                }
+            }
+
+            // Daily & Monthly Chanting Statistics
+            item {
+                TempleCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("రోజువారీ & నెలవారీ జప గణాంకాలు", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ఈ రోజు పూసలు", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$displayedTodayBeads", style = MaterialTheme.typography.titleLarge, color = DeepMaroon, fontWeight = FontWeight.Bold)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ఈ నెల పూసలు", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$monthlyBeads", style = MaterialTheme.typography.titleLarge, color = SaffronOrange, fontWeight = FontWeight.Bold)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("నెలవారీ మాలలు", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$monthlyMalas", style = MaterialTheme.typography.titleLarge, color = DeepMaroon, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -339,6 +451,61 @@ fun JapamalaScreen(
                 }
             }
         }
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("జపమాల రీసెట్ చేయాలా?") },
+            text = { Text("ప్రస్తుత ${japaState.currentBeadCount} పూసల జపం చరిత్రలో సేవ్ చేయబడి, కౌంటర్ 0 కు రీసెట్ అవుతుంది.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.savePartialMantraSessionAndReset()
+                        showResetConfirm = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
+                ) {
+                    Text("సేవ్ & రీసెట్")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("రద్దు") }
+            }
+        )
+    }
+
+    if (showCustomMantraDialog) {
+        var customDraft by remember(settings.customMantraText) { mutableStateOf(settings.customMantraText) }
+        AlertDialog(
+            onDismissRequest = { showCustomMantraDialog = false },
+            title = { Text("మీ స్వీయ మంత్రం") },
+            text = {
+                OutlinedTextField(
+                    value = customDraft,
+                    onValueChange = { customDraft = it },
+                    label = { Text("మంత్రం నమోదు చేయండి") },
+                    placeholder = { Text("ఉదా: ఓం శ్రీ సాయి రామ్") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateCustomMantra(customDraft)
+                        showCustomMantraDialog = false
+                    },
+                    enabled = customDraft.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
+                ) {
+                    Text("సేవ్ చేయి")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomMantraDialog = false }) { Text("రద్దు") }
+            }
+        )
     }
 }
 

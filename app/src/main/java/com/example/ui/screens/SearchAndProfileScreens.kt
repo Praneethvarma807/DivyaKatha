@@ -512,7 +512,8 @@ fun FavoritesScreen(
         "story" to strings.filterStories,
         "episode" to strings.filterEpisodes,
         "song" to strings.filterSongs,
-        "sloka" to strings.filterSlokas
+        "sloka" to strings.filterSlokas,
+        "temple" to strings.searchTemplesSection
     )
 
     Column(
@@ -659,6 +660,7 @@ fun SettingsAndOfflineScreen(
     val devotional = LocalDevotionalColors.current
     val strings = LocalAppStrings.current
     val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
+    val narrationLanguage by viewModel.narrationLanguage.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val downloads by viewModel.downloadedStories.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
@@ -812,6 +814,79 @@ fun SettingsAndOfflineScreen(
                         }
                     }
 
+                    // Dedicated Story Narration Language Selector (Independent from App UI Language)
+                    item {
+                        TempleCard(modifier = Modifier.testTag("narration_language_card")) {
+                            Text("కథా శ్రవణ భాష (Story Narration Language)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "యాప్ UI భాష మార్చినా ప్రస్తుతం ప్లే అవుతున్న కథా ఆడియో ఆగిపోదు. తదుపరి కథా శ్రవణానికి భాషను ఇక్కడ ఎంచుకోండి.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(AppLanguage.TELUGU, AppLanguage.ENGLISH).forEach { lang ->
+                                    val selected = narrationLanguage == lang
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { viewModel.selectNarrationLanguage(lang) },
+                                        label = { Text("${lang.nativeName} (${lang.englishName})") },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = DeepMaroon,
+                                            selectedLabelColor = BrightGold
+                                        ),
+                                        modifier = Modifier.testTag("narration_lang_${lang.code}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Audio Preferences (Persisted Playback Speed & Voice)
+                    item {
+                        val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                        val voices = listOf("default" to "Default", "female" to "Female", "male" to "Male")
+                        TempleCard(modifier = Modifier.testTag("audio_preferences_card")) {
+                            Text("ఆడియో ప్రాధాన్యతలు (Audio Preferences)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text("కథా శ్రవణ వేగం (Narration Speed)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(4.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(speeds) { sp ->
+                                    FilterChip(
+                                        selected = settings.ttsSpeed == sp,
+                                        onClick = { viewModel.setNarrationSpeed(sp) },
+                                        label = { Text("${sp}x") },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = DeepMaroon,
+                                            selectedLabelColor = BrightGold
+                                        )
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("వాయిస్ శైలి (Voice Style)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                voices.forEach { (key, label) ->
+                                    FilterChip(
+                                        selected = settings.ttsVoiceGender == key,
+                                        onClick = { viewModel.setNarrationVoiceGender(key) },
+                                        label = { Text(label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = SaffronOrange,
+                                            selectedLabelColor = SoftIvory
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Display Name (Local Device Preference — No Account)
                     item {
                         TempleCard {
@@ -920,6 +995,50 @@ fun SettingsAndOfflineScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(strings.testReminderButton)
                             }
+                        }
+                    }
+
+                    // History Management
+                    item {
+                        TempleCard(modifier = Modifier.testTag("history_management_card")) {
+                            Text("చరిత్ర నిర్వహణ (History Management)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.clearSearchHistory()
+                                        Toast.makeText(context, "శోధన చరిత్ర తొలగించబడింది.", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("శోధన చరిత్ర క్లియర్", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.clearListeningAndReadingHistory()
+                                        Toast.makeText(context, "పఠన & శ్రవణ చరిత్ర క్లియర్ చేయబడింది.", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("పఠన చరిత్ర క్లియర్", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+
+                    // About Divya Kathalu
+                    item {
+                        TempleCard(modifier = Modifier.testTag("about_app_card")) {
+                            Text("దివ్య కథలు గురించి (About)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "దివ్య కథలు – తెలుగు భక్తి కథలు (v1.0)\nరామాయణం, భాగవతం, మహాభారతం, హనుమాన్ చరిత్ర, భక్తి గీతాలు, జపమాల, తెలుగు పంచాంగం, పుణ్యక్షేత్ర దర్శిని, ప్రార్థన డైరీ మరియు వ్రతాల ట్రాకర్ — పూర్తిగా లోకల్ రూమ్ స్టోరేజ్‌తో, లాగిన్ అవసరం లేకుండా.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

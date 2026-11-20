@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,9 +42,20 @@ enum class StoryAudioMode {
     LANGUAGE_TTS
 }
 
+enum class StoryPlaybackStatus {
+    IDLE,
+    LOADING,
+    PLAYING,
+    PAUSED,
+    COMPLETED,
+    ERROR
+}
+
 data class StoryNarrationState(
     val isEngineReady: Boolean = false,
     val audioMode: StoryAudioMode = StoryAudioMode.NONE,
+    val playbackStatus: StoryPlaybackStatus = StoryPlaybackStatus.IDLE,
+    val playbackSessionId: Long = 0L,
     val activeLanguage: AppLanguage = AppLanguage.TELUGU,
     val isLanguageVoiceAvailable: Boolean = true,
     val voiceStatusMessage: String = "",
@@ -51,6 +63,9 @@ data class StoryNarrationState(
     val availableVoicesForLanguage: List<String> = emptyList(),
     val selectedVoiceGender: String = "default",
     val currentTrack: AudioPlaybackTrack? = null,
+    val currentStoryId: String? = null,
+    val currentEpisodeId: String? = null,
+    val currentAudioUrl: String? = null,
     val currentSentenceIndex: Int = 0,
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -59,6 +74,7 @@ data class StoryNarrationState(
     val isPlaying: Boolean = false,
     val isPaused: Boolean = false,
     val playbackSpeed: Float = 1.0f,
+    val volume: Float = 1.0f,
     val repeatEnabled: Boolean = false,
     val autoNextEnabled: Boolean = true,
     val tanpuraEnabled: Boolean = false,
@@ -70,13 +86,17 @@ data class StoryNarrationState(
 }
 
 /**
- * Dedicated Story Narration Engine (strictly separate from MusicPlaybackService).
- * - Supports recorded narration audio (MP3/AAC via MediaPlayer) when a story episode has an authorized audioUrl.
- * - Falls back to language-matched Android TextToSpeech (te-IN, en-IN, hi-IN, ta-IN, kn-IN, ml-IN) when recorded
- *   narration is unavailable — NEVER silently falling back to an unrelated language.
- * - Fixes cold-start TTS race conditions by queueing pending playback until TextToSpeech.onInit completes.
- * - Verifies engine.speak() return codes and reports clear, retryable errors instead of fake playback state.
- * - Enforces single active narration session and mutual exclusion with MusicPlaybackService.
+ * Centralized Story Audio Manager / Narration Engine (strictly separate from MusicPlaybackService).
+ *
+ * Enforces deterministic single-session playback switching:
+ * 1. Increments [activeSessionId] BEFORE stopping/cancelling prior audio so late TTS/MediaPlayer callbacks
+ *    from a superseded episode can NEVER corrupt or stop the newly selected episode.
+ * 2. Cancels pending sentence-advance coroutines and pending cold-start TTS requests.
+ * 3. Clears all listeners on the prior MediaPlayer before stop/reset/release.
+ * 4. Stops Android TextToSpeech via tts.stop() and stops any ambient tanpura AudioTrack.
+ * 5. Validates recorded audio URLs (http/https/content/file) or language-matched TTS availability.
+ * 6. Guards every MediaPlayer and UtteranceProgressListener callback with `sessionId == activeSessionId`.
+ * 7. Never fabricates audio URLs, fake progress, or fake duration, and never pretends TTS is recorded audio.
  */
 class StoryNarrationService(
     private val context: Context,
@@ -87,6 +107,7 @@ class StoryNarrationService(
 
     companion object {
         private const val TAG = "StoryNarrationService"
+        private val ALLOWED_AUDIO_SCHEMES = setOf("http", "https", "content", "file", "android.resource")
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -96,12 +117,22 @@ class StoryNarrationService(
     private var tts: TextToSpeech? = null
     private var recordedPlayer: MediaPlayer? = null
     private var progressJob: Job? = null
+    private var sentenceAdvanceJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var droneJob: Job? = null
     private var audioTrack: AudioTrack? = null
     private var activeLanguageVoices: List<Voice> = emptyList()
+
+    @Volatile
     private var activeSessionId: Long = 0L
-    private var pendingTrackRequest: Pair<AudioPlaybackTrack, Int>? = null
+
+    private data class PendingTtsRequest(
+        val track: AudioPlaybackTrack,
+        val startSentenceIndex: Int,
+        val sessionId: Long
+    )
+
+    private var pendingTrackRequest: PendingTtsRequest? = null
     private var noisyReceiverRegistered = false
 
     private val _state = MutableStateFlow(StoryNarrationState())
@@ -110,7 +141,8 @@ class StoryNarrationService(
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-                pause()
+                Log.i(TAG, "Audio output becoming noisy; pausing story narration.")
+                pauseStory()
             }
         }
     }
@@ -124,6 +156,7 @@ class StoryNarrationService(
                 it.copy(
                     isEngineReady = false,
                     isLanguageVoiceAvailable = false,
+                    playbackStatus = StoryPlaybackStatus.ERROR,
                     errorMessage = "Text-to-Speech initialization failed: ${e.localizedMessage ?: "unknown error"}"
                 )
             }
@@ -140,6 +173,7 @@ class StoryNarrationService(
                     isLoading = false,
                     isPlaying = false,
                     isLanguageVoiceAvailable = false,
+                    playbackStatus = StoryPlaybackStatus.ERROR,
                     errorMessage = "వాయిస్ ఇంజిన్ ప్రారంభించడంలో లోపం జరిగింది. దయచేసి TTS సెట్టింగ్స్ తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి.",
                     voiceStatusMessage = "వాయిస్ ఇంజిన్ ప్రారంభించడంలో లోపం (status=$status)."
                 )
@@ -150,15 +184,32 @@ class StoryNarrationService(
         val engine = tts ?: return
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
+                val parsed = parseUtteranceId(utteranceId) ?: return
                 scope.launch {
-                    _state.update { it.copy(isLoading = false, isBuffering = false, errorMessage = null) }
+                    if (parsed.first != activeSessionId) {
+                        Log.d(TAG, "Ignoring stale TTS onStart for session=${parsed.first}, active=$activeSessionId")
+                        return@launch
+                    }
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            isBuffering = false,
+                            isPlaying = true,
+                            isPaused = false,
+                            playbackStatus = StoryPlaybackStatus.PLAYING,
+                            errorMessage = null
+                        )
+                    }
                 }
             }
 
             override fun onDone(utteranceId: String?) {
                 val parsed = parseUtteranceId(utteranceId) ?: return
                 scope.launch {
-                    if (parsed.first != activeSessionId) return@launch
+                    if (parsed.first != activeSessionId) {
+                        Log.d(TAG, "Ignoring stale TTS onDone for session=${parsed.first}, active=$activeSessionId")
+                        return@launch
+                    }
                     val cur = _state.value
                     val track = cur.currentTrack ?: return@launch
                     if (!cur.isPlaying || cur.audioMode != StoryAudioMode.LANGUAGE_TTS) return@launch
@@ -167,19 +218,20 @@ class StoryNarrationService(
                     if (nextIndex < track.sentences.size) {
                         _state.update { it.copy(currentSentenceIndex = nextIndex) }
                         onProgressPersist(track, nextIndex, 0L, 0L, cur.playbackSpeed)
-                        delay(260L)
-                        if (_state.value.isPlaying && activeSessionId == parsed.first) {
-                            speakCurrentSentence()
-                        }
+                        scheduleNextSentence(parsed.first, delayMs = 260L)
                     } else if (cur.repeatEnabled) {
                         _state.update { it.copy(currentSentenceIndex = 0) }
-                        delay(400L)
-                        if (_state.value.isPlaying && activeSessionId == parsed.first) {
-                            speakCurrentSentence()
-                        }
+                        scheduleNextSentence(parsed.first, delayMs = 400L)
                     } else {
                         stopTanpuraDrone()
-                        _state.update { it.copy(isPlaying = false, isPaused = false, currentSentenceIndex = 0) }
+                        _state.update {
+                            it.copy(
+                                isPlaying = false,
+                                isPaused = false,
+                                playbackStatus = StoryPlaybackStatus.COMPLETED,
+                                currentSentenceIndex = 0
+                            )
+                        }
                         onProgressPersist(track, track.sentences.size, 0L, 0L, cur.playbackSpeed)
                         if (cur.autoNextEnabled) {
                             onTrackCompletedAutoNext(track)
@@ -190,11 +242,21 @@ class StoryNarrationService(
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                handleTtsPlaybackError("TTS utterance failed for id=$utteranceId")
+                val parsed = parseUtteranceId(utteranceId)
+                if (parsed == null || parsed.first != activeSessionId) {
+                    Log.d(TAG, "Ignoring stale/non-story TTS onError for utteranceId=$utteranceId (active=$activeSessionId)")
+                    return
+                }
+                handleTtsPlaybackError(parsed.first, "TTS utterance failed for id=$utteranceId")
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
-                handleTtsPlaybackError("TTS utterance error code=$errorCode")
+                val parsed = parseUtteranceId(utteranceId)
+                if (parsed == null || parsed.first != activeSessionId) {
+                    Log.d(TAG, "Ignoring stale/non-story TTS onError(code=$errorCode) for utteranceId=$utteranceId (active=$activeSessionId)")
+                    return
+                }
+                handleTtsPlaybackError(parsed.first, "TTS utterance error code=$errorCode")
             }
         })
 
@@ -203,14 +265,25 @@ class StoryNarrationService(
 
         val pending = pendingTrackRequest
         pendingTrackRequest = null
-        if (pending != null) {
-            playTrack(pending.first, pending.second)
+        if (pending != null && pending.sessionId == activeSessionId) {
+            startLanguageTtsForSession(pending.track, pending.startSentenceIndex, pending.sessionId)
         }
     }
 
-    private fun handleTtsPlaybackError(reason: String) {
-        Log.e(TAG, reason)
+    private fun scheduleNextSentence(sessionId: Long, delayMs: Long) {
+        sentenceAdvanceJob?.cancel()
+        sentenceAdvanceJob = scope.launch {
+            delay(delayMs)
+            if (sessionId == activeSessionId && _state.value.isPlaying && _state.value.audioMode == StoryAudioMode.LANGUAGE_TTS) {
+                speakCurrentSentence(sessionId)
+            }
+        }
+    }
+
+    private fun handleTtsPlaybackError(sessionId: Long, reason: String) {
+        Log.e(TAG, "session=$sessionId: $reason")
         scope.launch {
+            if (sessionId != activeSessionId) return@launch
             stopTanpuraDrone()
             _state.update {
                 it.copy(
@@ -218,6 +291,7 @@ class StoryNarrationService(
                     isPaused = false,
                     isLoading = false,
                     isBuffering = false,
+                    playbackStatus = StoryPlaybackStatus.ERROR,
                     errorMessage = "కథ ఆడియో ప్లే చేయడంలో లోపం జరిగింది ($reason). దయచేసి వాయిస్ డేటా తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి."
                 )
             }
@@ -269,47 +343,124 @@ class StoryNarrationService(
         return available
     }
 
+    // Centralized StoryAudioManager API aliases
+    fun playStory(
+        track: AudioPlaybackTrack,
+        startSentenceIndex: Int = 0,
+        startPositionMs: Long = 0L
+    ) = playTrack(track, startSentenceIndex, startPositionMs)
+
+    fun switchStory(
+        track: AudioPlaybackTrack,
+        startSentenceIndex: Int = 0,
+        startPositionMs: Long = 0L
+    ) = playTrack(track, startSentenceIndex, startPositionMs)
+
+    fun pauseStory() = pause()
+    fun resumeStory() = resume()
+    fun stopStory() = stop()
+    fun restartStory() = restart()
+    fun seekTo(positionMs: Long) = seekToPositionMs(positionMs)
+    fun dispose() = release()
+
+    /**
+     * Mandatory 14-step playback switching sequence:
+     * invalidates prior session callbacks first, stops/releases all prior sources, clears stale state,
+     * validates the new source, and starts playback exclusively for the new session.
+     */
     fun playTrack(
         track: AudioPlaybackTrack,
         startSentenceIndex: Int = 0,
         startPositionMs: Long = 0L
     ) {
-        if (track.sentences.isEmpty() && track.recordedAudioUrl.isNullOrBlank()) {
+        // 1-2. Increment session ID FIRST & invalidate all prior callbacks/pending timers
+        val sessionId = ++activeSessionId
+        sentenceAdvanceJob?.cancel()
+        sentenceAdvanceJob = null
+        pendingTrackRequest = null
+
+        // 3-6. Notify coordinator (pauses MusicPlaybackService), stop & release prior audio/TTS/tanpura
+        onWillStartPlayback()
+        releaseRecordedPlayerOnly()
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+        }
+        stopTanpuraDrone()
+
+        // 7-8. Validate new track content
+        val recordedUrl = track.recordedAudioUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (track.sentences.isEmpty() && recordedUrl == null) {
+            Log.w(TAG, "session=$sessionId: Episode ${track.episodeId} has neither recorded audio nor narration text.")
             _state.update {
                 it.copy(
                     currentTrack = track,
+                    currentStoryId = track.storyId,
+                    currentEpisodeId = track.episodeId,
+                    currentAudioUrl = null,
+                    playbackSessionId = sessionId,
+                    audioMode = StoryAudioMode.NONE,
+                    playbackStatus = StoryPlaybackStatus.ERROR,
+                    currentSentenceIndex = 0,
+                    currentPositionMs = 0L,
+                    durationMs = 0L,
                     isPlaying = false,
+                    isPaused = false,
                     isLoading = false,
+                    isBuffering = false,
                     errorMessage = "Story audio and narration text are both unavailable for this episode."
                 )
             }
             return
         }
 
-        // Stop any previous playback & notify coordinator so MusicPlaybackService pauses
-        onWillStartPlayback()
-        releaseRecordedPlayerOnly()
-        tts?.stop()
-        stopTanpuraDrone()
-
-        // Prefer recorded narration audio when a valid URL is configured
-        val recordedUrl = track.recordedAudioUrl?.takeIf { it.isNotBlank() }
+        // 9-10. Prefer recorded narration audio when a valid URL is configured
         if (recordedUrl != null) {
-            playRecordedNarration(track, recordedUrl, startPositionMs)
+            if (!isValidAudioUrl(recordedUrl)) {
+                Log.e(TAG, "session=$sessionId: Invalid recorded audio URL '$recordedUrl' for track=${track.id}")
+                _state.update {
+                    it.copy(
+                        currentTrack = track,
+                        currentStoryId = track.storyId,
+                        currentEpisodeId = track.episodeId,
+                        currentAudioUrl = recordedUrl,
+                        playbackSessionId = sessionId,
+                        audioMode = StoryAudioMode.RECORDED_AUDIO,
+                        playbackStatus = StoryPlaybackStatus.ERROR,
+                        currentPositionMs = 0L,
+                        durationMs = 0L,
+                        isPlaying = false,
+                        isPaused = false,
+                        isLoading = false,
+                        isBuffering = false,
+                        errorMessage = "Invalid audio URL for this story episode. Please verify the audio source."
+                    )
+                }
+                return
+            }
+            playRecordedNarration(track, recordedUrl, startPositionMs, sessionId)
             return
         }
 
         // Otherwise use language-matched TTS (never silently falling back to another language)
-        val cur = _state.value
-        if (!cur.isEngineReady) {
-            pendingTrackRequest = track to startSentenceIndex
+        val safeIdx = startSentenceIndex.coerceIn(0, track.sentences.lastIndex)
+        if (!_state.value.isEngineReady) {
+            pendingTrackRequest = PendingTtsRequest(track, safeIdx, sessionId)
             _state.update {
                 it.copy(
                     currentTrack = track,
+                    currentStoryId = track.storyId,
+                    currentEpisodeId = track.episodeId,
+                    currentAudioUrl = null,
+                    playbackSessionId = sessionId,
                     audioMode = StoryAudioMode.LANGUAGE_TTS,
+                    playbackStatus = StoryPlaybackStatus.LOADING,
                     activeLanguage = track.language,
-                    currentSentenceIndex = startSentenceIndex.coerceIn(0, track.sentences.lastIndex),
+                    currentSentenceIndex = safeIdx,
+                    currentPositionMs = 0L,
+                    durationMs = 0L,
                     isLoading = true,
+                    isBuffering = false,
                     isPlaying = false,
                     isPaused = false,
                     errorMessage = null
@@ -318,16 +469,34 @@ class StoryNarrationService(
             return
         }
 
+        startLanguageTtsForSession(track, safeIdx, sessionId)
+    }
+
+    private fun startLanguageTtsForSession(
+        track: AudioPlaybackTrack,
+        startSentenceIndex: Int,
+        sessionId: Long
+    ) {
+        if (sessionId != activeSessionId) return
         val langAvailable = configureTtsForLanguage(track.language)
         if (!langAvailable) {
-            Log.w(TAG, "Requested TTS language ${track.language.localeTag} unavailable; refusing silent fallback.")
+            Log.w(TAG, "session=$sessionId: Requested TTS language ${track.language.localeTag} unavailable.")
             _state.update {
                 it.copy(
                     currentTrack = track,
+                    currentStoryId = track.storyId,
+                    currentEpisodeId = track.episodeId,
+                    currentAudioUrl = null,
+                    playbackSessionId = sessionId,
                     audioMode = StoryAudioMode.LANGUAGE_TTS,
+                    playbackStatus = StoryPlaybackStatus.ERROR,
+                    currentSentenceIndex = startSentenceIndex.coerceIn(0, track.sentences.lastIndex),
+                    currentPositionMs = 0L,
+                    durationMs = 0L,
                     isPlaying = false,
                     isPaused = false,
                     isLoading = false,
+                    isBuffering = false,
                     errorMessage = "${track.language.nativeName} (${track.language.localeTag}) voice data is not installed on this device."
                 )
             }
@@ -336,12 +505,16 @@ class StoryNarrationService(
 
         requestAudioFocus()
         registerNoisyReceiver()
-        activeSessionId++
         val safeIdx = startSentenceIndex.coerceIn(0, track.sentences.lastIndex)
         _state.update {
             it.copy(
                 currentTrack = track,
+                currentStoryId = track.storyId,
+                currentEpisodeId = track.episodeId,
+                currentAudioUrl = null,
+                playbackSessionId = sessionId,
                 audioMode = StoryAudioMode.LANGUAGE_TTS,
+                playbackStatus = StoryPlaybackStatus.PLAYING,
                 activeLanguage = track.language,
                 currentSentenceIndex = safeIdx,
                 currentPositionMs = 0L,
@@ -358,23 +531,29 @@ class StoryNarrationService(
         if (_state.value.tanpuraEnabled) {
             startTanpuraDrone(track.droneFreqHz)
         }
-        speakCurrentSentence()
+        speakCurrentSentence(sessionId)
     }
 
     private fun playRecordedNarration(
         track: AudioPlaybackTrack,
         url: String,
-        startPositionMs: Long
+        startPositionMs: Long,
+        sessionId: Long
     ) {
         requestAudioFocus()
         registerNoisyReceiver()
-        activeSessionId++
 
         _state.update {
             it.copy(
                 currentTrack = track,
+                currentStoryId = track.storyId,
+                currentEpisodeId = track.episodeId,
+                currentAudioUrl = url,
+                playbackSessionId = sessionId,
                 audioMode = StoryAudioMode.RECORDED_AUDIO,
+                playbackStatus = StoryPlaybackStatus.LOADING,
                 activeLanguage = track.language,
+                currentSentenceIndex = 0,
                 currentPositionMs = startPositionMs.coerceAtLeast(0L),
                 durationMs = 0L,
                 isLoading = true,
@@ -393,12 +572,20 @@ class StoryNarrationService(
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
+                val vol = _state.value.volume
+                setVolume(vol, vol)
+
                 if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
                     setDataSource(url)
                 } else {
                     setDataSource(context.applicationContext, Uri.parse(url))
                 }
                 setOnPreparedListener { player ->
+                    if (sessionId != activeSessionId) {
+                        Log.d(TAG, "Releasing stale MediaPlayer prepared for superseded session=$sessionId")
+                        safelyDisposePlayer(player)
+                        return@setOnPreparedListener
+                    }
                     val dur = player.duration.toLong().coerceAtLeast(0L)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         try {
@@ -406,6 +593,8 @@ class StoryNarrationService(
                         } catch (_: Exception) {
                         }
                     }
+                    val currentVol = _state.value.volume
+                    player.setVolume(currentVol, currentVol)
                     if (startPositionMs > 0L && (dur == 0L || startPositionMs < dur)) {
                         player.seekTo(startPositionMs.toInt())
                     }
@@ -416,14 +605,16 @@ class StoryNarrationService(
                             isBuffering = false,
                             isPlaying = true,
                             isPaused = false,
+                            playbackStatus = StoryPlaybackStatus.PLAYING,
                             durationMs = dur,
                             currentPositionMs = player.currentPosition.toLong().coerceAtLeast(0L),
                             errorMessage = null
                         )
                     }
-                    startRecordedProgressTicker()
+                    startRecordedProgressTicker(sessionId)
                 }
                 setOnInfoListener { _, what, _ ->
+                    if (sessionId != activeSessionId) return@setOnInfoListener true
                     when (what) {
                         MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
                             _state.update { it.copy(isBuffering = true) }
@@ -437,20 +628,34 @@ class StoryNarrationService(
                     }
                 }
                 setOnCompletionListener {
+                    if (sessionId != activeSessionId) return@setOnCompletionListener
                     stopRecordedProgressTicker()
                     val cur = _state.value
                     onProgressPersist(track, track.sentences.size, cur.durationMs, cur.durationMs, cur.playbackSpeed)
                     if (cur.repeatEnabled) {
-                        playRecordedNarration(track, url, 0L)
+                        val nextSession = ++activeSessionId
+                        releaseRecordedPlayerOnly()
+                        playRecordedNarration(track, url, 0L, nextSession)
                     } else {
-                        _state.update { it.copy(isPlaying = false, isPaused = false, currentPositionMs = 0L) }
+                        _state.update {
+                            it.copy(
+                                isPlaying = false,
+                                isPaused = false,
+                                playbackStatus = StoryPlaybackStatus.COMPLETED,
+                                currentPositionMs = 0L
+                            )
+                        }
                         if (cur.autoNextEnabled) {
                             onTrackCompletedAutoNext(track)
                         }
                     }
                 }
-                setOnErrorListener { _, what, extra ->
-                    Log.e(TAG, "Recorded story audio failed for track=${track.id}: what=$what extra=$extra")
+                setOnErrorListener { player, what, extra ->
+                    if (sessionId != activeSessionId) {
+                        safelyDisposePlayer(player)
+                        return@setOnErrorListener true
+                    }
+                    Log.e(TAG, "session=$sessionId: Recorded story audio failed for track=${track.id}: what=$what extra=$extra")
                     stopRecordedProgressTicker()
                     releaseRecordedPlayerOnly()
                     _state.update {
@@ -459,6 +664,7 @@ class StoryNarrationService(
                             isBuffering = false,
                             isPlaying = false,
                             isPaused = false,
+                            playbackStatus = StoryPlaybackStatus.ERROR,
                             errorMessage = "Recorded story audio failed (code $what/$extra). Check network connection or retry."
                         )
                     }
@@ -468,7 +674,7 @@ class StoryNarrationService(
             }
             recordedPlayer = mp
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to open recorded narration URL for track=${track.id}: ${e.message}", e)
+            Log.e(TAG, "session=$sessionId: Failed to open recorded narration URL for track=${track.id}: ${e.message}", e)
             releaseRecordedPlayerOnly()
             _state.update {
                 it.copy(
@@ -476,9 +682,27 @@ class StoryNarrationService(
                     isBuffering = false,
                     isPlaying = false,
                     isPaused = false,
+                    playbackStatus = StoryPlaybackStatus.ERROR,
                     errorMessage = e.localizedMessage ?: "Unable to load recorded story audio."
                 )
             }
+        }
+    }
+
+    fun isValidAudioUrl(url: String): Boolean {
+        return try {
+            val trimmed = url.trim()
+            if (trimmed.isEmpty() || trimmed.contains(" ")) return false
+            val uri = Uri.parse(trimmed)
+            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+            if (scheme !in ALLOWED_AUDIO_SCHEMES) return false
+            if (scheme == "http" || scheme == "https") {
+                !uri.host.isNullOrBlank()
+            } else {
+                !uri.path.isNullOrBlank() || !uri.schemeSpecificPart.isNullOrBlank()
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -494,14 +718,25 @@ class StoryNarrationService(
     }
 
     fun speakSingleMantra(mantraText: String, language: AppLanguage = AppLanguage.TELUGU) {
+        if (mantraText.isBlank()) return
         if (!_state.value.isEngineReady) return
+        // Cleanly invalidate/pause any active story narration session before flushing TTS
+        if (_state.value.isPlaying || _state.value.isLoading) {
+            pause()
+        } else {
+            activeSessionId++
+            sentenceAdvanceJob?.cancel()
+        }
         if (!configureTtsForLanguage(language)) return
         onWillStartPlayback()
         requestAudioFocus()
         val engine = tts ?: return
         engine.language = Locale.forLanguageTag(language.localeTag)
         engine.setSpeechRate(_state.value.playbackSpeed)
-        val result = engine.speak(mantraText, TextToSpeech.QUEUE_FLUSH, null, "mantra_${System.currentTimeMillis()}")
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, _state.value.volume)
+        }
+        val result = engine.speak(mantraText, TextToSpeech.QUEUE_FLUSH, params, "mantra_${System.currentTimeMillis()}")
         if (result != TextToSpeech.SUCCESS) {
             Log.e(TAG, "speakSingleMantra returned error code=$result")
         }
@@ -519,6 +754,8 @@ class StoryNarrationService(
 
     fun pause() {
         activeSessionId++
+        sentenceAdvanceJob?.cancel()
+        sentenceAdvanceJob = null
         val cur = _state.value
         if (cur.audioMode == StoryAudioMode.RECORDED_AUDIO) {
             try {
@@ -526,16 +763,37 @@ class StoryNarrationService(
                     if (mp.isPlaying) mp.pause()
                     val pos = mp.currentPosition.toLong().coerceAtLeast(0L)
                     cur.currentTrack?.let { onProgressPersist(it, cur.currentSentenceIndex, pos, cur.durationMs, cur.playbackSpeed) }
-                    _state.update { it.copy(isPlaying = false, isPaused = true, currentPositionMs = pos) }
+                    _state.update {
+                        it.copy(
+                            isPlaying = false,
+                            isPaused = true,
+                            isLoading = false,
+                            isBuffering = false,
+                            playbackStatus = StoryPlaybackStatus.PAUSED,
+                            currentPositionMs = pos
+                        )
+                    }
                 }
             } catch (_: Exception) {
+                _state.update { it.copy(isPlaying = false, isPaused = true, playbackStatus = StoryPlaybackStatus.PAUSED) }
             }
             stopRecordedProgressTicker()
         } else {
-            tts?.stop()
+            try {
+                tts?.stop()
+            } catch (_: Exception) {
+            }
             stopTanpuraDrone()
             cur.currentTrack?.let { onProgressPersist(it, cur.currentSentenceIndex, 0L, 0L, cur.playbackSpeed) }
-            _state.update { it.copy(isPlaying = false, isPaused = true) }
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isPaused = cur.currentTrack != null,
+                    isLoading = false,
+                    isBuffering = false,
+                    playbackStatus = if (cur.currentTrack != null) StoryPlaybackStatus.PAUSED else StoryPlaybackStatus.IDLE
+                )
+            }
         }
     }
 
@@ -550,43 +808,75 @@ class StoryNarrationService(
                 playTrack(track, cur.currentSentenceIndex, cur.currentPositionMs)
                 return
             }
+            val sessionId = ++activeSessionId
             try {
+                mp.setVolume(cur.volume, cur.volume)
                 mp.start()
-                _state.update { it.copy(isPlaying = true, isPaused = false, errorMessage = null) }
-                startRecordedProgressTicker()
+                _state.update {
+                    it.copy(
+                        isPlaying = true,
+                        isPaused = false,
+                        playbackSessionId = sessionId,
+                        playbackStatus = StoryPlaybackStatus.PLAYING,
+                        errorMessage = null
+                    )
+                }
+                startRecordedProgressTicker(sessionId)
             } catch (e: Exception) {
                 Log.e(TAG, "Resume recorded story failed: ${e.message}")
-                _state.update { it.copy(isPlaying = false, errorMessage = "Unable to resume narration.") }
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        playbackStatus = StoryPlaybackStatus.ERROR,
+                        errorMessage = "Unable to resume narration."
+                    )
+                }
             }
         } else {
             if (!cur.isEngineReady || !cur.isLanguageVoiceAvailable) {
                 playTrack(track, cur.currentSentenceIndex, 0L)
                 return
             }
-            activeSessionId++
-            _state.update { it.copy(isPlaying = true, isPaused = false, errorMessage = null) }
+            val sessionId = ++activeSessionId
+            sentenceAdvanceJob?.cancel()
+            _state.update {
+                it.copy(
+                    isPlaying = true,
+                    isPaused = false,
+                    playbackSessionId = sessionId,
+                    playbackStatus = StoryPlaybackStatus.PLAYING,
+                    errorMessage = null
+                )
+            }
             if (cur.tanpuraEnabled) {
                 startTanpuraDrone(track.droneFreqHz)
             }
-            speakCurrentSentence()
+            speakCurrentSentence(sessionId)
         }
     }
 
     fun stop() {
         activeSessionId++
+        sentenceAdvanceJob?.cancel()
+        sentenceAdvanceJob = null
         pendingTrackRequest = null
         releaseRecordedPlayerOnly()
-        tts?.stop()
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+        }
         stopTanpuraDrone()
         abandonAudioFocus()
         unregisterNoisyReceiver()
         sleepTimerJob?.cancel()
+        sleepTimerJob = null
         _state.update {
             it.copy(
                 isPlaying = false,
                 isPaused = false,
                 isLoading = false,
                 isBuffering = false,
+                playbackStatus = StoryPlaybackStatus.IDLE,
                 currentSentenceIndex = 0,
                 currentPositionMs = 0L,
                 sleepTimerRemainingSec = 0
@@ -596,7 +886,18 @@ class StoryNarrationService(
 
     fun dismissPlayer() {
         stop()
-        _state.update { it.copy(currentTrack = null, errorMessage = null, audioMode = StoryAudioMode.NONE) }
+        _state.update {
+            it.copy(
+                currentTrack = null,
+                currentStoryId = null,
+                currentEpisodeId = null,
+                currentAudioUrl = null,
+                durationMs = 0L,
+                errorMessage = null,
+                audioMode = StoryAudioMode.NONE,
+                playbackStatus = StoryPlaybackStatus.IDLE
+            )
+        }
     }
 
     fun seekToSentence(index: Int) {
@@ -604,12 +905,16 @@ class StoryNarrationService(
         val track = cur.currentTrack ?: return
         if (track.sentences.isEmpty()) return
         val safeIdx = index.coerceIn(0, track.sentences.lastIndex)
-        activeSessionId++
-        tts?.stop()
-        _state.update { it.copy(currentSentenceIndex = safeIdx) }
+        val sessionId = ++activeSessionId
+        sentenceAdvanceJob?.cancel()
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+        }
+        _state.update { it.copy(currentSentenceIndex = safeIdx, playbackSessionId = sessionId) }
         onProgressPersist(track, safeIdx, cur.currentPositionMs, cur.durationMs, cur.playbackSpeed)
         if (cur.isPlaying && cur.audioMode == StoryAudioMode.LANGUAGE_TTS) {
-            speakCurrentSentence()
+            speakCurrentSentence(sessionId)
         }
     }
 
@@ -629,14 +934,18 @@ class StoryNarrationService(
     fun nextSentence() {
         val cur = _state.value
         val track = cur.currentTrack ?: return
-        if (cur.currentSentenceIndex < track.sentences.lastIndex) {
+        if (cur.audioMode == StoryAudioMode.RECORDED_AUDIO && cur.durationMs > 0L) {
+            seekToPositionMs(cur.currentPositionMs + 15_000L)
+        } else if (cur.currentSentenceIndex < track.sentences.lastIndex) {
             seekToSentence(cur.currentSentenceIndex + 1)
         }
     }
 
     fun previousSentence() {
         val cur = _state.value
-        if (cur.currentSentenceIndex > 0) {
+        if (cur.audioMode == StoryAudioMode.RECORDED_AUDIO && cur.durationMs > 0L) {
+            seekToPositionMs((cur.currentPositionMs - 15_000L).coerceAtLeast(0L))
+        } else if (cur.currentSentenceIndex > 0) {
             seekToSentence(cur.currentSentenceIndex - 1)
         }
     }
@@ -656,9 +965,25 @@ class StoryNarrationService(
         }
         _state.update { it.copy(playbackSpeed = clamped) }
         if (_state.value.isPlaying && _state.value.audioMode == StoryAudioMode.LANGUAGE_TTS) {
-            activeSessionId++
+            val sessionId = ++activeSessionId
+            sentenceAdvanceJob?.cancel()
             tts?.stop()
-            speakCurrentSentence()
+            speakCurrentSentence(sessionId)
+        }
+    }
+
+    fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _state.update { it.copy(volume = clamped) }
+        try {
+            recordedPlayer?.setVolume(clamped, clamped)
+        } catch (_: Exception) {
+        }
+        if (_state.value.isPlaying && _state.value.audioMode == StoryAudioMode.LANGUAGE_TTS) {
+            val sessionId = ++activeSessionId
+            sentenceAdvanceJob?.cancel()
+            tts?.stop()
+            speakCurrentSentence(sessionId)
         }
     }
 
@@ -667,9 +992,10 @@ class StoryNarrationService(
         val locale = Locale.forLanguageTag(_state.value.activeLanguage.localeTag)
         applyVoiceGender(gender, locale)
         if (_state.value.isPlaying && _state.value.audioMode == StoryAudioMode.LANGUAGE_TTS) {
-            activeSessionId++
+            val sessionId = ++activeSessionId
+            sentenceAdvanceJob?.cancel()
             tts?.stop()
-            speakCurrentSentence()
+            speakCurrentSentence(sessionId)
         }
     }
 
@@ -755,12 +1081,13 @@ class StoryNarrationService(
         }
     }
 
-    private fun speakCurrentSentence() {
+    private fun speakCurrentSentence(sessionId: Long) {
+        if (sessionId != activeSessionId) return
         val engine = tts
         val cur = _state.value
         val track = cur.currentTrack ?: return
         if (engine == null || !cur.isEngineReady || !cur.isLanguageVoiceAvailable) {
-            handleTtsPlaybackError("TTS engine or ${track.language.localeTag} voice unavailable")
+            handleTtsPlaybackError(sessionId, "TTS engine or ${track.language.localeTag} voice unavailable")
             return
         }
         val sentence = track.sentences.getOrNull(cur.currentSentenceIndex) ?: return
@@ -768,20 +1095,20 @@ class StoryNarrationService(
         engine.language = Locale.forLanguageTag(track.language.localeTag)
         engine.setSpeechRate(cur.playbackSpeed)
         val params = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, cur.volume)
         }
-        val utteranceId = "${activeSessionId}:${cur.currentSentenceIndex}"
+        val utteranceId = "${sessionId}:${cur.currentSentenceIndex}"
         val status = engine.speak(sentence, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
         if (status != TextToSpeech.SUCCESS) {
-            handleTtsPlaybackError("engine.speak returned status=$status")
+            handleTtsPlaybackError(sessionId, "engine.speak returned status=$status")
         }
     }
 
-    private fun startRecordedProgressTicker() {
+    private fun startRecordedProgressTicker(sessionId: Long) {
         stopRecordedProgressTicker()
         progressJob = scope.launch {
             var tick = 0
-            while (isActive) {
+            while (isActive && sessionId == activeSessionId) {
                 val mp = recordedPlayer
                 val cur = _state.value
                 if (mp != null && cur.isPlaying && cur.audioMode == StoryAudioMode.RECORDED_AUDIO) {
@@ -806,18 +1133,32 @@ class StoryNarrationService(
         progressJob = null
     }
 
+    private fun safelyDisposePlayer(player: MediaPlayer) {
+        try {
+            player.setOnPreparedListener(null)
+            player.setOnInfoListener(null)
+            player.setOnCompletionListener(null)
+            player.setOnErrorListener(null)
+        } catch (_: Exception) {
+        }
+        try {
+            if (player.isPlaying) player.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            player.reset()
+            player.release()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun releaseRecordedPlayerOnly() {
         stopRecordedProgressTicker()
-        try {
-            recordedPlayer?.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            recordedPlayer?.reset()
-            recordedPlayer?.release()
-        } catch (_: Exception) {
-        }
+        val old = recordedPlayer
         recordedPlayer = null
+        if (old != null) {
+            safelyDisposePlayer(old)
+        }
     }
 
     private fun parseUtteranceId(id: String?): Pair<Long, Int>? {
@@ -867,6 +1208,7 @@ class StoryNarrationService(
                 val highSa = sa * 2.0
 
                 while (isActive) {
+                    val volGain = _state.value.volume.toDouble() * 1400.0
                     for (i in pcm.indices) {
                         val t = (sampleIndex + i).toDouble() / sampleRate
                         val env = 0.65 + 0.35 * sin(2.0 * PI * 0.22 * t)
@@ -874,7 +1216,7 @@ class StoryNarrationService(
                             0.50 * sin(2.0 * PI * sa * t) +
                                 0.28 * sin(2.0 * PI * pa * t) +
                                 0.22 * sin(2.0 * PI * highSa * t)
-                            ) * env * 1400.0
+                            ) * env * volGain
                         pcm[i] = wave.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                     }
                     sampleIndex += bufferSamples
@@ -947,7 +1289,12 @@ class StoryNarrationService(
 
     fun release() {
         stop()
-        tts?.shutdown()
+        try {
+            tts?.setOnUtteranceProgressListener(null)
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
         tts = null
+        scope.cancel()
     }
 }

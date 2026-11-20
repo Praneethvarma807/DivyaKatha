@@ -12,10 +12,12 @@ import com.example.data.local.DownloadedStoryEntity
 import com.example.data.local.FavoriteEntity
 import com.example.data.local.MantraSessionEntity
 import com.example.data.local.PlaylistEntity
+import com.example.data.local.PrayerJournalEntryEntity
 import com.example.data.local.QuizAttemptEntity
 import com.example.data.local.ReadingProgressEntity
 import com.example.data.local.SearchHistoryEntity
 import com.example.data.local.UserSettingsEntity
+import com.example.data.local.VrathamRecordEntity
 import com.example.model.AiChatMessage
 import com.example.model.AppLanguage
 import com.example.model.AppRoute
@@ -51,6 +53,7 @@ import java.util.Locale
 
 data class JapamalaUiState(
     val selectedMantraIndex: Int = 0,
+    val useCustomMantra: Boolean = false,
     val currentBeadCount: Int = 0,
     val completedMalasToday: Int = 0,
     val totalBeadsToday: Int = 0,
@@ -196,8 +199,20 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val userSettings: StateFlow<UserSettingsEntity> = repository.userSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UserSettingsEntity())
 
+    val prayerJournalEntries: StateFlow<List<PrayerJournalEntryEntity>> = repository.prayerJournalEntries
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val vrathams: StateFlow<List<VrathamRecordEntity>> = repository.vrathams
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    // Application UI language (never interrupts or resets active story narration)
     val selectedLanguage: StateFlow<AppLanguage> = userSettings
         .map { AppLanguage.fromCode(it.selectedLanguageCode) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AppLanguage.TELUGU)
+
+    // Dedicated Story Narration language (strictly separated from App UI language)
+    val narrationLanguage: StateFlow<AppLanguage> = userSettings
+        .map { AppLanguage.fromCode(it.narrationLanguageCode) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AppLanguage.TELUGU)
 
     val appStrings: StateFlow<AppStrings> = selectedLanguage
@@ -226,6 +241,8 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     )
     val aiState: StateFlow<AiAssistantUiState> = _aiState.asStateFlow()
 
+    private var audioPrefsRestored = false
+
     init {
         viewModelScope.launch {
             repository.userSettings.collect { settings ->
@@ -234,6 +251,11 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                 if (city.id != _selectedCity.value.id) {
                     _selectedCity.value = city
                     recalculatePanchangam()
+                }
+                if (!audioPrefsRestored) {
+                    audioPrefsRestored = true
+                    storyNarrationService.setPlaybackSpeed(settings.ttsSpeed)
+                    storyNarrationService.setVoiceGender(settings.ttsVoiceGender)
                 }
             }
         }
@@ -247,6 +269,26 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             repository.updateSelectedLanguage(userSettings.value, language)
         }
+    }
+
+    fun selectNarrationLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            repository.updateNarrationLanguage(userSettings.value, language)
+        }
+    }
+
+    fun setNarrationSpeed(speed: Float) {
+        storyNarrationService.setPlaybackSpeed(speed)
+        updateSettings { it.copy(ttsSpeed = speed.coerceIn(0.75f, 2.0f)) }
+    }
+
+    fun setNarrationVoiceGender(gender: String) {
+        storyNarrationService.setVoiceGender(gender)
+        updateSettings { it.copy(ttsVoiceGender = gender) }
+    }
+
+    fun setNarrationVolume(volume: Float) {
+        storyNarrationService.setVolume(volume)
     }
 
     fun navigateTo(route: AppRoute) {
@@ -305,7 +347,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         episode: StoryEpisode,
         startSentenceIndex: Int = 0,
         startPositionMs: Long = 0L,
-        narrationLanguage: AppLanguage = selectedLanguage.value
+        narrationLanguage: AppLanguage = this.narrationLanguage.value
     ) {
         val useEnglish = narrationLanguage == AppLanguage.ENGLISH && episode.paragraphsEnglish.isNotEmpty()
         val effectiveLanguage = if (useEnglish) AppLanguage.ENGLISH else AppLanguage.TELUGU
@@ -482,17 +524,54 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     // Mantra Japamala
     fun selectMantra(index: Int) {
         val safeIdx = index.coerceIn(0, repository.mantras.lastIndex)
-        _japamalaState.update { it.copy(selectedMantraIndex = safeIdx, currentBeadCount = 0) }
+        _japamalaState.update { it.copy(selectedMantraIndex = safeIdx, useCustomMantra = false, currentBeadCount = 0) }
+    }
+
+    fun selectCustomMantraMode(enabled: Boolean) {
+        _japamalaState.update { it.copy(useCustomMantra = enabled, currentBeadCount = 0) }
+    }
+
+    fun updateCustomMantra(text: String) {
+        val trimmed = text.trim()
+        updateSettings { it.copy(customMantraText = trimmed) }
+        if (trimmed.isNotEmpty()) {
+            _japamalaState.update { it.copy(useCustomMantra = true) }
+        }
+    }
+
+    fun updateDailyMantraGoal(goal: Int) {
+        val clamped = goal.coerceIn(108, 10800)
+        updateSettings { it.copy(dailyMantraGoal = clamped) }
     }
 
     fun toggleJapamalaAudio() {
         _japamalaState.update { it.copy(chantAudioEnabled = !it.chantAudioEnabled) }
     }
 
+    fun decrementJapamalaBead() {
+        _japamalaState.update { cur ->
+            if (cur.currentBeadCount > 0) {
+                cur.copy(
+                    currentBeadCount = cur.currentBeadCount - 1,
+                    totalBeadsToday = (cur.totalBeadsToday - 1).coerceAtLeast(0)
+                )
+            } else {
+                cur
+            }
+        }
+    }
+
     fun incrementJapamalaBead(): Boolean {
-        val mantra: MantraItem = repository.mantras[_japamalaState.value.selectedMantraIndex]
-        if (_japamalaState.value.chantAudioEnabled) {
-            storyNarrationService.speakSingleMantra(mantra.mantraTextTelugu)
+        val curState = _japamalaState.value
+        val customText = userSettings.value.customMantraText.trim()
+        val usingCustom = curState.useCustomMantra && customText.isNotEmpty()
+        val mantra: MantraItem = repository.mantras[curState.selectedMantraIndex]
+        val spokenText = if (usingCustom) customText else mantra.mantraTextTelugu
+        val mantraId = if (usingCustom) "custom_mantra" else mantra.id
+        val mantraLabel = if (usingCustom) "స్వీయ మంత్రం" else mantra.nameTelugu
+
+        if (curState.chantAudioEnabled) {
+            storyNarrationService.speakSingleMantra(spokenText)
         }
         var malaJustCompleted = false
         _japamalaState.update { cur ->
@@ -516,8 +595,8 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             val todayKey = todayDateKey()
             viewModelScope.launch {
                 repository.recordMantraSession(
-                    mantraId = mantra.id,
-                    mantraNameTelugu = mantra.nameTelugu,
+                    mantraId = mantraId,
+                    mantraNameTelugu = mantraLabel,
                     beadCount = 108,
                     completedMalas = 1,
                     dateKey = todayKey
@@ -530,12 +609,14 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
 
     fun savePartialMantraSessionAndReset() {
         val cur = _japamalaState.value
+        val customText = userSettings.value.customMantraText.trim()
+        val usingCustom = cur.useCustomMantra && customText.isNotEmpty()
         val mantra = repository.mantras[cur.selectedMantraIndex]
         if (cur.currentBeadCount > 0) {
             viewModelScope.launch {
                 repository.recordMantraSession(
-                    mantraId = mantra.id,
-                    mantraNameTelugu = mantra.nameTelugu,
+                    mantraId = if (usingCustom) "custom_mantra" else mantra.id,
+                    mantraNameTelugu = if (usingCustom) "స్వీయ మంత్రం" else mantra.nameTelugu,
                     beadCount = cur.currentBeadCount,
                     completedMalas = 0,
                     dateKey = todayDateKey()
@@ -610,6 +691,73 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
 
     fun clearSearchHistory() {
         viewModelScope.launch { repository.clearSearchHistory() }
+    }
+
+    fun clearListeningAndReadingHistory() {
+        viewModelScope.launch {
+            repository.clearReadingProgress()
+            repository.clearAudioProgress()
+        }
+    }
+
+    // Prayer Journal CRUD
+    fun savePrayerJournalEntry(
+        id: Long = 0,
+        title: String,
+        body: String,
+        moodTag: String = "భక్తి",
+        existingCreatedAt: Long? = null
+    ) {
+        val cleanTitle = title.trim()
+        val cleanBody = body.trim()
+        if (cleanTitle.isEmpty() && cleanBody.isEmpty()) return
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            repository.savePrayerJournalEntry(
+                PrayerJournalEntryEntity(
+                    id = id,
+                    title = cleanTitle.ifEmpty { "ప్రార్థన నోట్" },
+                    body = cleanBody,
+                    moodTag = moodTag.ifBlank { "భక్తి" },
+                    createdAt = existingCreatedAt ?: now,
+                    updatedAt = now
+                )
+            )
+        }
+    }
+
+    fun deletePrayerJournalEntry(id: Long) {
+        viewModelScope.launch { repository.deletePrayerJournalEntry(id) }
+    }
+
+    // Vratham Tracker CRUD
+    fun addOrUpdateVratham(record: VrathamRecordEntity) {
+        if (record.nameTelugu.isBlank()) return
+        viewModelScope.launch {
+            repository.saveVratham(record)
+        }
+    }
+
+    fun markVrathamCompleted(record: VrathamRecordEntity) {
+        val today = todayDateKey()
+        viewModelScope.launch {
+            repository.saveVratham(
+                record.copy(
+                    completedCount = record.completedCount + 1,
+                    lastCompletedDateKey = today
+                )
+            )
+        }
+    }
+
+    fun toggleVrathamReminder(record: VrathamRecordEntity, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.saveVratham(record.copy(reminderEnabled = enabled))
+        }
+    }
+
+    fun deleteVratham(id: Long) {
+        viewModelScope.launch { repository.deleteVratham(id) }
     }
 
     // Settings

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Download
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -122,6 +124,11 @@ fun TempleExplorerScreen(
     val context = LocalContext.current
     var userLocation by remember { mutableStateOf<Location?>(null) }
     var locationNotice by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf("అన్నీ") }
+    val templeFilters = remember {
+        listOf("అన్నీ", "ఆంధ్రప్రదేశ్", "తెలంగాణ", "శివాలయాలు", "వైష్ణవ ఆలయాలు", "శక్తి పీఠాలు")
+    }
 
     fun fetchLastKnownLocation() {
         try {
@@ -148,10 +155,23 @@ fun TempleExplorerScreen(
         else locationNotice = "సమీప ఆలయాల దూరం లెక్కించడానికి లొకేషన్ అనుమతి అవసరం."
     }
 
-    val temples = remember(userLocation) {
-        val list = viewModel.repository.temples
+    val temples = remember(userLocation, searchQuery, selectedFilter) {
+        val q = searchQuery.trim().lowercase()
+        val base = viewModel.repository.temples.filter { t ->
+            val combined = "${t.nameTelugu} ${t.deityTelugu} ${t.locationTelugu} ${t.addressTelugu} ${t.historyTelugu}".lowercase()
+            val matchesQuery = q.isEmpty() || combined.contains(q)
+            val matchesFilter = when (selectedFilter) {
+                "ఆంధ్రప్రదేశ్" -> t.addressTelugu.contains("ఆంధ్రప్రదేశ్") || t.locationTelugu.contains("తిరుమల") || t.locationTelugu.contains("విజయవాడ") || t.locationTelugu.contains("శ్రీశైలం") || t.locationTelugu.contains("సింహాచలం") || t.locationTelugu.contains("అన్నవరం") || t.locationTelugu.contains("శ్రీకాళహస్తి")
+                "తెలంగాణ" -> t.addressTelugu.contains("తెలంగాణ") || t.locationTelugu.contains("భద్రాచలం") || t.locationTelugu.contains("యాదాద్రి") || t.locationTelugu.contains("వేములవాడ") || t.locationTelugu.contains("బాసర") || t.locationTelugu.contains("కొండగట్టు")
+                "శివాలయాలు" -> t.deityTelugu.contains("శివ") || t.deityTelugu.contains("మల్లికార్జున") || t.deityTelugu.contains("రాజరాజేశ్వర") || t.deityTelugu.contains("కాళహస్తీశ్వర")
+                "వైష్ణవ ఆలయాలు" -> t.deityTelugu.contains("వేంకటేశ్వర") || t.deityTelugu.contains("రామ") || t.deityTelugu.contains("నరసింహ") || t.deityTelugu.contains("సత్యనారాయణ") || t.deityTelugu.contains("విష్ణు")
+                "శక్తి పీఠాలు" -> t.deityTelugu.contains("దుర్గ") || t.deityTelugu.contains("సరస్వతి") || t.deityTelugu.contains("భ్రమరాంబ") || t.deityTelugu.contains("అమ్మవారు")
+                else -> true
+            }
+            matchesQuery && matchesFilter
+        }
         val loc = userLocation
-        if (loc == null) list else list.sortedBy { t ->
+        if (loc == null) base else base.sortedBy { t ->
             val results = FloatArray(1)
             Location.distanceBetween(loc.latitude, loc.longitude, t.latitude, t.longitude, results)
             results[0]
@@ -181,9 +201,47 @@ fun TempleExplorerScreen(
             }
         )
 
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("ఆలయం, దేవుడు లేదా ప్రాంతం వెతకండి...") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Clear, contentDescription = "క్లియర్")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .testTag("temple_search_input")
+        )
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(bottom = 8.dp)
+        ) {
+            items(templeFilters) { filter ->
+                FilterChip(
+                    selected = selectedFilter == filter,
+                    onClick = { selectedFilter = filter },
+                    label = { Text(filter) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DeepMaroon,
+                        selectedLabelColor = BrightGold
+                    )
+                )
+            }
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             locationNotice?.let { notice ->
@@ -194,6 +252,14 @@ fun TempleExplorerScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(notice, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                    }
+                }
+            }
+
+            if (temples.isEmpty()) {
+                item {
+                    TempleCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("మీ శోధనకు సరిపోయే ఆలయాలు లభించలేదు.", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

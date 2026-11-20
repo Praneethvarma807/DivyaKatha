@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,7 @@ data class MusicPlayerState(
     val currentSong: DevotionalSong? = null,
     val queue: List<DevotionalSong> = emptyList(),
     val currentIndex: Int = -1,
+    val playbackSessionId: Long = 0L,
     val isPlaying: Boolean = false,
     val isPaused: Boolean = false,
     val isLoading: Boolean = false,
@@ -52,6 +54,8 @@ data class MusicPlayerState(
  * Dedicated Devotional Music Playback Engine using Android MediaPlayer.
  * - Strictly plays real authorized audio sources (MP3, AAC, M4A, OGG, WAV via HTTP/HTTPS or local URI).
  * - NEVER invokes Text-to-Speech (TTS) and NEVER reads song lyrics aloud.
+ * - Guards all MediaPlayer callbacks with [activeSessionId] and clears listeners on release so rapid
+ *   track switching never causes stale callbacks or overlapping audio.
  * - Reports "Audio Not Available" honestly when a song has no authorized audio URL/URI attached,
  *   without fabricating fake playback progress or fake audio URLs.
  */
@@ -70,6 +74,9 @@ class MusicPlaybackService(
     private var mediaPlayer: MediaPlayer? = null
     private var progressJob: Job? = null
     private var noisyReceiverRegistered = false
+
+    @Volatile
+    private var activeSessionId: Long = 0L
 
     private val _state = MutableStateFlow(MusicPlayerState())
     val state: StateFlow<MusicPlayerState> = _state.asStateFlow()
@@ -97,25 +104,44 @@ class MusicPlaybackService(
 
     fun hasPlayableAudio(song: DevotionalSong): Boolean = resolvedAudioSource(song) != null
 
+    fun addToQueue(song: DevotionalSong) {
+        _state.update { cur ->
+            if (cur.queue.any { it.id == song.id }) cur
+            else cur.copy(queue = cur.queue + song)
+        }
+    }
+
+    fun removeFromQueue(songId: String) {
+        _state.update { cur ->
+            val updated = cur.queue.filterNot { it.id == songId }
+            val newIndex = cur.currentSong?.let { active ->
+                updated.indexOfFirst { it.id == active.id }
+            } ?: -1
+            cur.copy(queue = updated, currentIndex = newIndex)
+        }
+    }
+
     fun playSong(
         song: DevotionalSong,
         queue: List<DevotionalSong> = listOf(song),
         startPositionMs: Long = 0L
     ) {
+        val sessionId = ++activeSessionId
         val effectiveQueue = if (queue.any { it.id == song.id }) queue else listOf(song) + queue
         val idx = effectiveQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         val source = resolvedAudioSource(song)
 
-        // Always stop any previous playback instance first to prevent overlapping audio
+        // Always stop & detach previous playback instance first to prevent overlapping audio
         releaseMediaPlayerOnly()
 
         if (source.isNullOrBlank()) {
-            Log.w(TAG, "Audio unavailable for songId=${song.id}: no authorized audio URL or local file attached.")
+            Log.w(TAG, "session=$sessionId: Audio unavailable for songId=${song.id}: no authorized audio URL or local file attached.")
             _state.update {
                 it.copy(
                     currentSong = song,
                     queue = effectiveQueue,
                     currentIndex = idx,
+                    playbackSessionId = sessionId,
                     isPlaying = false,
                     isPaused = false,
                     isLoading = false,
@@ -129,7 +155,7 @@ class MusicPlaybackService(
             return
         }
 
-        // Notify coordinator so StoryNarrationService stops before music begins
+        // Notify coordinator so StoryNarrationService pauses before music begins
         onWillStartPlayback()
         requestAudioFocus()
         registerNoisyReceiver()
@@ -139,6 +165,7 @@ class MusicPlaybackService(
                 currentSong = song,
                 queue = effectiveQueue,
                 currentIndex = idx,
+                playbackSessionId = sessionId,
                 isPlaying = false,
                 isPaused = false,
                 isLoading = true,
@@ -168,10 +195,16 @@ class MusicPlaybackService(
                 }
 
                 setOnPreparedListener { mp ->
+                    if (sessionId != activeSessionId) {
+                        safelyDisposePlayer(mp)
+                        return@setOnPreparedListener
+                    }
                     val dur = mp.duration.toLong().coerceAtLeast(0L)
                     if (startPositionMs > 0L && (dur == 0L || startPositionMs < dur)) {
                         mp.seekTo(startPositionMs.toInt())
                     }
+                    val currentVol = _state.value.volume
+                    mp.setVolume(currentVol, currentVol)
                     mp.start()
                     _state.update {
                         it.copy(
@@ -184,10 +217,11 @@ class MusicPlaybackService(
                             errorMessage = null
                         )
                     }
-                    startProgressTicker()
+                    startProgressTicker(sessionId)
                 }
 
                 setOnInfoListener { _, what, _ ->
+                    if (sessionId != activeSessionId) return@setOnInfoListener true
                     when (what) {
                         MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
                             _state.update { it.copy(isBuffering = true) }
@@ -202,12 +236,17 @@ class MusicPlaybackService(
                 }
 
                 setOnCompletionListener {
+                    if (sessionId != activeSessionId) return@setOnCompletionListener
                     stopProgressTicker()
                     handleSongCompleted()
                 }
 
-                setOnErrorListener { _, what, extra ->
-                    Log.e(TAG, "MediaPlayer error for songId=${song.id} (what=$what, extra=$extra)")
+                setOnErrorListener { mp, what, extra ->
+                    if (sessionId != activeSessionId) {
+                        safelyDisposePlayer(mp)
+                        return@setOnErrorListener true
+                    }
+                    Log.e(TAG, "session=$sessionId: MediaPlayer error for songId=${song.id} (what=$what, extra=$extra)")
                     stopProgressTicker()
                     releaseMediaPlayerOnly()
                     _state.update {
@@ -226,7 +265,7 @@ class MusicPlaybackService(
             }
             mediaPlayer = player
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize MediaPlayer for songId=${song.id}: ${e.message}", e)
+            Log.e(TAG, "session=$sessionId: Failed to initialize MediaPlayer for songId=${song.id}: ${e.message}", e)
             releaseMediaPlayerOnly()
             _state.update {
                 it.copy(
@@ -285,9 +324,11 @@ class MusicPlaybackService(
         requestAudioFocus()
         registerNoisyReceiver()
         try {
+            val vol = _state.value.volume
+            mp.setVolume(vol, vol)
             mp.start()
             _state.update { it.copy(isPlaying = true, isPaused = false, errorMessage = null) }
-            startProgressTicker()
+            startProgressTicker(activeSessionId)
         } catch (e: Exception) {
             Log.e(TAG, "Resume failed: ${e.message}", e)
             _state.update { it.copy(isPlaying = false, errorMessage = "Unable to resume playback.") }
@@ -295,6 +336,7 @@ class MusicPlaybackService(
     }
 
     fun stop() {
+        activeSessionId++
         val cur = _state.value
         cur.currentSong?.let { onProgressPersist(it, 0L, cur.durationMs) }
         releaseMediaPlayerOnly()
@@ -403,11 +445,11 @@ class MusicPlaybackService(
         }
     }
 
-    private fun startProgressTicker() {
+    private fun startProgressTicker(sessionId: Long) {
         stopProgressTicker()
         progressJob = scope.launch {
             var tick = 0
-            while (isActive) {
+            while (isActive && sessionId == activeSessionId) {
                 val mp = mediaPlayer
                 if (mp != null && _state.value.isPlaying) {
                     try {
@@ -431,18 +473,32 @@ class MusicPlaybackService(
         progressJob = null
     }
 
+    private fun safelyDisposePlayer(mp: MediaPlayer) {
+        try {
+            mp.setOnPreparedListener(null)
+            mp.setOnInfoListener(null)
+            mp.setOnCompletionListener(null)
+            mp.setOnErrorListener(null)
+        } catch (_: Exception) {
+        }
+        try {
+            if (mp.isPlaying) mp.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mp.reset()
+            mp.release()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun releaseMediaPlayerOnly() {
         stopProgressTicker()
-        try {
-            mediaPlayer?.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            mediaPlayer?.reset()
-            mediaPlayer?.release()
-        } catch (_: Exception) {
-        }
+        val old = mediaPlayer
         mediaPlayer = null
+        if (old != null) {
+            safelyDisposePlayer(old)
+        }
     }
 
     private fun requestAudioFocus() {
@@ -509,5 +565,6 @@ class MusicPlaybackService(
 
     fun release() {
         stop()
+        scope.cancel()
     }
 }

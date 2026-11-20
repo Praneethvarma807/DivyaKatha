@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.DevotionalRepository
 import com.example.data.StoryCatalogExpanded
 import com.example.data.local.DivyaKathaluDatabase
+import com.example.data.local.PrayerJournalEntryEntity
 import com.example.data.local.UserSettingsEntity
+import com.example.data.local.VrathamRecordEntity
 import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.model.AudioPlaybackTrack
@@ -16,6 +18,7 @@ import com.example.service.MusicPlaybackService
 import com.example.service.MusicRepeatMode
 import com.example.service.RecommendationService
 import com.example.service.StoryNarrationService
+import com.example.service.StoryPlaybackStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -340,5 +343,217 @@ class DivyaKathaluSuiteTest {
             currentlyFavorite = false
         )
         assertTrue(repository.favorites.first().any { it.itemId == firstTemple.id && it.itemType == "temple" })
+    }
+
+    // 9. Critical Story Playback Switching: Ep 1 -> Ep 2 -> Story 2 -> Rapid 5-Story Switching
+    @Test
+    fun `story playback switching cleanly invalidates previous sessions and maintains single active track`() {
+        val narrationService = StoryNarrationService(context = context)
+        try {
+            val ramayanam = repository.getStoryById("story_ramayanam")!!
+            val ep1 = ramayanam.chapters.first().episodes[0]
+            val ep2 = ramayanam.chapters.first().episodes[1]
+            val hanuman = repository.getStoryById("story_hanuman_charitra")!!
+            val hanumanEp1 = hanuman.chapters.first().episodes[0]
+
+            fun buildTrack(storyId: String, epId: String, title: String, sentences: List<String>) = AudioPlaybackTrack(
+                id = "episode_${storyId}_${epId}",
+                itemType = "story",
+                titleTelugu = title,
+                subtitleTelugu = storyId,
+                sentences = sentences,
+                imageRes = ramayanam.imageRes,
+                storyId = storyId,
+                episodeId = epId,
+                language = AppLanguage.TELUGU
+            )
+
+            // Play Story 1 Episode 1
+            narrationService.playStory(buildTrack(ramayanam.id, ep1.id, ep1.titleTelugu, ep1.paragraphsTelugu))
+            val session1 = narrationService.state.value.playbackSessionId
+            assertEquals(ramayanam.id, narrationService.state.value.currentStoryId)
+            assertEquals(ep1.id, narrationService.state.value.currentEpisodeId)
+            assertEquals(null, narrationService.state.value.errorMessage)
+
+            // Switch to Episode 2 of the same story
+            narrationService.switchStory(buildTrack(ramayanam.id, ep2.id, ep2.titleTelugu, ep2.paragraphsTelugu))
+            val session2 = narrationService.state.value.playbackSessionId
+            assertTrue("Session ID must strictly increment on episode switch", session2 > session1)
+            assertEquals(ramayanam.id, narrationService.state.value.currentStoryId)
+            assertEquals(ep2.id, narrationService.state.value.currentEpisodeId)
+            assertEquals(null, narrationService.state.value.errorMessage)
+
+            // Switch to Story 2 (Hanuman Charitra)
+            narrationService.switchStory(buildTrack(hanuman.id, hanumanEp1.id, hanumanEp1.titleTelugu, hanumanEp1.paragraphsTelugu))
+            val session3 = narrationService.state.value.playbackSessionId
+            assertTrue("Session ID must strictly increment on story switch", session3 > session2)
+            assertEquals(hanuman.id, narrationService.state.value.currentStoryId)
+            assertEquals(hanumanEp1.id, narrationService.state.value.currentEpisodeId)
+            assertEquals(null, narrationService.state.value.errorMessage)
+
+            // Rapid switching across 5 distinct stories
+            val fiveStories = repository.stories.take(5)
+            var prevSession = session3
+            fiveStories.forEach { st ->
+                val ep = st.chapters.first().episodes.first()
+                narrationService.switchStory(buildTrack(st.id, ep.id, ep.titleTelugu, ep.paragraphsTelugu))
+                val curSession = narrationService.state.value.playbackSessionId
+                assertTrue("Each rapid switch must allocate a fresh session ID", curSession > prevSession)
+                prevSession = curSession
+            }
+            val lastStory = fiveStories.last()
+            val lastEp = lastStory.chapters.first().episodes.first()
+            assertEquals(lastStory.id, narrationService.state.value.currentStoryId)
+            assertEquals(lastEp.id, narrationService.state.value.currentEpisodeId)
+            assertEquals(null, narrationService.state.value.errorMessage)
+
+            // Controls: Seek, Pause, Resume, Volume, Restart, Stop
+            narrationService.seekToSentence(1)
+            assertEquals(1.coerceAtMost(lastEp.paragraphsTelugu.lastIndex.coerceAtLeast(0)), narrationService.state.value.currentSentenceIndex)
+
+            narrationService.pauseStory()
+            assertFalse(narrationService.state.value.isPlaying)
+            assertEquals(StoryPlaybackStatus.PAUSED, narrationService.state.value.playbackStatus)
+
+            narrationService.setVolume(0.4f)
+            assertEquals(0.4f, narrationService.state.value.volume, 0.01f)
+            narrationService.setVolume(5.0f)
+            assertEquals(1.0f, narrationService.state.value.volume, 0.01f)
+
+            narrationService.restartStory()
+            assertEquals(0, narrationService.state.value.currentSentenceIndex)
+
+            narrationService.stopStory()
+            assertFalse(narrationService.state.value.isPlaying)
+            assertEquals(StoryPlaybackStatus.IDLE, narrationService.state.value.playbackStatus)
+            assertEquals(0, narrationService.state.value.currentSentenceIndex)
+        } finally {
+            narrationService.dispose()
+        }
+    }
+
+    // 10. Invalid Audio URL produces explicit ERROR state without faking playback
+    @Test
+    fun `story narration service rejects invalid recorded audio URL cleanly`() {
+        val narrationService = StoryNarrationService(context = context)
+        try {
+            val badUrlTrack = AudioPlaybackTrack(
+                id = "bad_url_track",
+                itemType = "story",
+                titleTelugu = "Bad Audio",
+                subtitleTelugu = "Test",
+                sentences = emptyList(),
+                imageRes = repository.stories.first().imageRes,
+                storyId = "story_ramayanam",
+                episodeId = "ep_bad",
+                recordedAudioUrl = "ftp://unsupported.example.com/broken.mp3"
+            )
+            narrationService.playStory(badUrlTrack)
+            val st = narrationService.state.value
+            assertEquals(StoryPlaybackStatus.ERROR, st.playbackStatus)
+            assertNotNull(st.errorMessage)
+            assertFalse(st.isPlaying)
+        } finally {
+            narrationService.dispose()
+        }
+    }
+
+    // 11. Music Player Queue Management (Add, Remove, Next, Prev) & Session Monotonicity
+    @Test
+    fun `music service supports queue management and monotonic session tracking`() {
+        val musicService = MusicPlaybackService(context)
+        try {
+            val firstThree = repository.songs.take(3)
+            musicService.playSong(firstThree[0], listOf(firstThree[0]))
+            val s1 = musicService.state.value.playbackSessionId
+            assertEquals(1, musicService.state.value.queue.size)
+
+            musicService.addToQueue(firstThree[1])
+            musicService.addToQueue(firstThree[2])
+            assertEquals(3, musicService.state.value.queue.size)
+
+            musicService.playNext()
+            val s2 = musicService.state.value.playbackSessionId
+            assertTrue(s2 > s1)
+            assertEquals(firstThree[1].id, musicService.state.value.currentSong?.id)
+
+            musicService.playPrevious()
+            assertEquals(firstThree[0].id, musicService.state.value.currentSong?.id)
+
+            musicService.removeFromQueue(firstThree[2].id)
+            assertEquals(2, musicService.state.value.queue.size)
+            assertFalse(musicService.state.value.queue.any { it.id == firstThree[2].id })
+        } finally {
+            musicService.release()
+        }
+    }
+
+    // 12. UI Language vs Story Narration Language Isolation
+    @Test
+    fun `changing UI language does not overwrite narration language setting`() = runBlocking {
+        val initial = repository.userSettings.first()
+        assertEquals("te", initial.selectedLanguageCode)
+        assertEquals("te", initial.narrationLanguageCode)
+
+        repository.updateSelectedLanguage(initial, AppLanguage.ENGLISH)
+        val afterUiChange = repository.userSettings.first()
+        assertEquals("en", afterUiChange.selectedLanguageCode)
+        assertEquals("te", afterUiChange.narrationLanguageCode)
+
+        repository.updateNarrationLanguage(afterUiChange, AppLanguage.ENGLISH)
+        val afterNarrationChange = repository.userSettings.first()
+        assertEquals("en", afterNarrationChange.selectedLanguageCode)
+        assertEquals("en", afterNarrationChange.narrationLanguageCode)
+    }
+
+    // 13. Prayer Journal CRUD, Vratham Tracker CRUD, and History Clearing
+    @Test
+    fun `prayer journal vratham tracker and history clear persist cleanly in Room`() = runBlocking {
+        // Prayer Journal CRUD
+        repository.savePrayerJournalEntry(
+            PrayerJournalEntryEntity(title = "ఉదయ ప్రార్థన", body = "శ్రీరామ రక్షా స్తోత్రం పఠనం.", moodTag = "భక్తి")
+        )
+        var journal = repository.prayerJournalEntries.first()
+        assertEquals(1, journal.size)
+        assertEquals("ఉదయ ప్రార్థన", journal.first().title)
+
+        repository.savePrayerJournalEntry(journal.first().copy(title = "సాయంత్ర ప్రార్థన", moodTag = "కృతజ్ఞత"))
+        journal = repository.prayerJournalEntries.first()
+        assertEquals(1, journal.size)
+        assertEquals("సాయంత్ర ప్రార్థన", journal.first().title)
+
+        repository.deletePrayerJournalEntry(journal.first().id)
+        assertTrue(repository.prayerJournalEntries.first().isEmpty())
+
+        // Vratham Tracker CRUD & Completion
+        repository.saveVratham(
+            VrathamRecordEntity(
+                nameTelugu = "ఏకాదశి ఉపవాస వ్రతం",
+                scheduleDateLabel = "శుక్ల ఏకాదశి",
+                pujaStepsText = "విష్ణు సహస్రనామ పారాయణం"
+            )
+        )
+        var vrathams = repository.vrathams.first()
+        assertEquals(1, vrathams.size)
+        assertEquals(0, vrathams.first().completedCount)
+
+        repository.saveVratham(vrathams.first().copy(completedCount = 1, lastCompletedDateKey = "2026-11-20"))
+        vrathams = repository.vrathams.first()
+        assertEquals(1, vrathams.first().completedCount)
+        assertEquals("2026-11-20", vrathams.first().lastCompletedDateKey)
+
+        repository.deleteVratham(vrathams.first().id)
+        assertTrue(repository.vrathams.first().isEmpty())
+
+        // Reading & Audio History Clearing
+        repository.saveReadingProgress("story_ramayanam", "ch1", "ep1", "రామాయణం", "బాలకాండం", 0.5f)
+        repository.saveAudioProgress("episode_story_ramayanam_ep1", "story_tts", "బాలకాండం", "రామాయణం", "story_ramayanam", "ep1", 2, 10)
+        assertTrue(repository.readingProgress.first().isNotEmpty())
+        assertTrue(repository.audioProgress.first().isNotEmpty())
+
+        repository.clearReadingProgress()
+        repository.clearAudioProgress()
+        assertTrue(repository.readingProgress.first().isEmpty())
+        assertTrue(repository.audioProgress.first().isEmpty())
     }
 }

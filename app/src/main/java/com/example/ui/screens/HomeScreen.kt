@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Movie
@@ -142,6 +144,8 @@ fun HomeScreen(
             QuickModuleItem(strings.navSongs, "Keerthanas", Icons.Default.MusicNote, Color(0xFFEF6C00), AppRoute.Songs, "quick_songs"),
             QuickModuleItem(strings.wallpapersLabel, "Devotional Art", Icons.Default.Wallpaper, Color(0xFF6A1B9A), AppRoute.Wallpapers, "quick_wallpapers"),
             QuickModuleItem(strings.quizzesLabel, "Daily Quiz", Icons.Default.Quiz, Color(0xFF2E7D32), AppRoute.Quizzes, "quick_quizzes"),
+            QuickModuleItem("ప్రార్థన డైరీ", "Prayer Journal", Icons.Default.EditNote, Color(0xFF5D4037), AppRoute.PrayerJournal, "quick_prayer_journal"),
+            QuickModuleItem("వ్రతాల ట్రాకర్", "Vratham Tracker", Icons.Default.EventAvailable, Color(0xFF00796B), AppRoute.VrathamTracker, "quick_vratham_tracker"),
             QuickModuleItem(strings.aiAssistantLabel, "Bhakti Q&A", Icons.Default.AutoAwesome, Color(0xFFAD1457), AppRoute.AiAssistant, "quick_ai_assistant")
         )
     }

@@ -78,6 +78,7 @@ import com.example.ui.screens.JapamalaScreen
 import com.example.ui.screens.KidsBhaktiModeScreen
 import com.example.ui.screens.MusicStudioScreen
 import com.example.ui.screens.PanchangamScreen
+import com.example.ui.screens.PrayerJournalScreen
 import com.example.ui.screens.QuizzesScreen
 import com.example.ui.screens.SettingsAndOfflineScreen
 import com.example.ui.screens.SplashScreen
@@ -85,6 +86,7 @@ import com.example.ui.screens.StoryDetailScreen
 import com.example.ui.screens.StoryLibraryScreen
 import com.example.ui.screens.TempleDetailScreen
 import com.example.ui.screens.TempleExplorerScreen
+import com.example.ui.screens.VrathamTrackerScreen
 import com.example.ui.screens.WallpapersScreen
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.DeepMaroon
@@ -340,6 +342,8 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         is AppRoute.AnimatedStories -> AnimatedStoryModeScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.Wallpapers -> WallpapersScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.Quizzes -> QuizzesScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
+                        is AppRoute.PrayerJournal -> PrayerJournalScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
+                        is AppRoute.VrathamTracker -> VrathamTrackerScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                     }
 
                     // Show Mini Player on secondary screens as well when active
@@ -413,8 +417,9 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                 onNext = { viewModel.storyNarrationService.nextSentence() },
                 onSeek = { viewModel.storyNarrationService.seekToSentence(it) },
                 onSeekMs = { viewModel.storyNarrationService.seekToPositionMs(it) },
-                onSpeedChange = { viewModel.storyNarrationService.setPlaybackSpeed(it) },
-                onVoiceGenderChange = { viewModel.storyNarrationService.setVoiceGender(it) },
+                onSpeedChange = { viewModel.setNarrationSpeed(it) },
+                onVolumeChange = { viewModel.setNarrationVolume(it) },
+                onVoiceGenderChange = { viewModel.setNarrationVoiceGender(it) },
                 onToggleRepeat = { viewModel.storyNarrationService.toggleRepeat() },
                 onToggleAutoNext = { viewModel.storyNarrationService.toggleAutoNext() },
                 onToggleTanpura = { viewModel.storyNarrationService.toggleTanpuraDrone() },

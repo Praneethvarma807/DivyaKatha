@@ -25,10 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Language
@@ -98,6 +101,7 @@ fun StoryDetailScreen(
     val devotional = LocalDevotionalColors.current
     val strings = LocalAppStrings.current
     val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
+    val narrationLanguage by viewModel.narrationLanguage.collectAsStateWithLifecycle()
 
     val story = remember(storyId) { viewModel.repository.getStoryById(storyId) }
     if (story == null) {
@@ -128,14 +132,19 @@ fun StoryDetailScreen(
         } ?: story.chapters.first()
     }
 
-    var selectedChapterId by remember(storyId) { mutableStateOf(resolvedInitialChapter.id) }
+    var selectedChapterId by remember(storyId, initialChapterId, initialEpisodeId) {
+        mutableStateOf(resolvedInitialChapter.id)
+    }
     val selectedChapter = story.chapters.find { it.id == selectedChapterId } ?: story.chapters.first()
 
-    val resolvedInitialEpisode = remember(selectedChapter, initialEpisodeId) {
-        selectedChapter.episodes.find { it.id == initialEpisodeId } ?: selectedChapter.episodes.first()
+    val resolvedInitialEpisode = remember(story, resolvedInitialChapter, initialEpisodeId) {
+        resolvedInitialChapter.episodes.find { it.id == initialEpisodeId } ?: resolvedInitialChapter.episodes.first()
     }
-    var selectedEpisodeId by remember(selectedChapterId) { mutableStateOf(resolvedInitialEpisode.id) }
+    var selectedEpisodeId by remember(storyId, initialChapterId, initialEpisodeId) {
+        mutableStateOf(resolvedInitialEpisode.id)
+    }
     val selectedEpisode = selectedChapter.episodes.find { it.id == selectedEpisodeId } ?: selectedChapter.episodes.first()
+    var showStoryExplanation by remember(storyId, selectedEpisode.id) { mutableStateOf(false) }
 
     // Flat episode list for Prev / Next navigation across chapters
     val flatEpisodes = remember(story) {
@@ -166,7 +175,8 @@ fun StoryDetailScreen(
     val isEpisodeFav = favorites.any { it.itemId == episodeFavId }
     val isBookmarked = bookmarks.any { it.id == "${story.id}:${selectedEpisode.id}" }
     val isDownloaded = downloads.any { it.storyId == story.id }
-    val isThisEpisodeLoaded = narrationState.currentTrack?.episodeId == selectedEpisode.id
+    val isThisEpisodeLoaded = narrationState.currentStoryId == story.id &&
+        narrationState.currentEpisodeId == selectedEpisode.id
     val isThisEpisodePlaying = isThisEpisodeLoaded && narrationState.isPlaying
 
     Column(
@@ -349,7 +359,7 @@ fun StoryDetailScreen(
                             if (isThisEpisodeLoaded && narrationState.errorMessage == null) {
                                 viewModel.storyNarrationService.togglePlayPause()
                             } else {
-                                viewModel.playStoryEpisode(story, selectedEpisode, 0, 0L, selectedLanguage)
+                                viewModel.playStoryEpisode(story, selectedEpisode, 0, 0L, narrationLanguage)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
@@ -526,7 +536,7 @@ fun StoryDetailScreen(
                                     if (isHighlighted) devotional.cardHighlight else Color.Transparent
                                 )
                                 .clickable {
-                                    viewModel.playStoryEpisode(story, selectedEpisode, startSentenceIndex = idx + 1, startPositionMs = 0L, narrationLanguage = selectedLanguage)
+                                    viewModel.playStoryEpisode(story, selectedEpisode, startSentenceIndex = idx + 1, startPositionMs = 0L, narrationLanguage = narrationLanguage)
                                 }
                                 .padding(horizontal = if (isHighlighted) 10.dp else 0.dp, vertical = 6.dp)
                         ) {
@@ -553,6 +563,53 @@ fun StoryDetailScreen(
                             Text(strings.moralTitle, style = MaterialTheme.typography.labelLarge, color = TempleMaroonDark, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
                             Text(displayedMoral, style = MaterialTheme.typography.bodyMedium, color = TempleMaroonDark)
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    // Honest AI Story Explanation / Study Notes Card (Preserves original story text untouched)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, devotional.goldBorder.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showStoryExplanation = !showStoryExplanation }
+                            .testTag("story_ai_explanation_toggle")
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SaffronOrange, modifier = Modifier.size(18.dp))
+                                    Text("కథా భావార్థం & AI వివరణ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                }
+                                Icon(
+                                    imageVector = if (showStoryExplanation) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = DeepMaroon
+                                )
+                            }
+                            if (showStoryExplanation) {
+                                Text(
+                                    text = "సారాంశం: ${selectedEpisode.summaryTelugu}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "ధర్మ సందేశం: $displayedMoral",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "సూచన: ప్రత్యక్ష AI కథా వ్యాఖ్యానం ప్రస్తుతం ఆఫ్‌లైన్ మోడ్‌లో అందుబాటులో లేదు (లైవ్ AI ప్రొవైడర్ కాన్ఫిగర్ చేయబడలేదు). అసలు కథా పాఠ్యం పూర్తిగా భద్రంగా ఉంది.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SaffronOrange
+                                )
+                            }
                         }
                     }
                 }

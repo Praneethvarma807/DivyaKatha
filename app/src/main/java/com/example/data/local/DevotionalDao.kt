@@ -35,12 +35,18 @@ interface DevotionalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReadingProgress(item: ReadingProgressEntity)
 
+    @Query("DELETE FROM reading_progress")
+    suspend fun clearReadingProgress()
+
     // Audio Progress
     @Query("SELECT * FROM audio_progress ORDER BY lastPlayedAt DESC")
     fun observeAudioProgress(): Flow<List<AudioProgressEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAudioProgress(item: AudioProgressEntity)
+
+    @Query("DELETE FROM audio_progress")
+    suspend fun clearAudioProgress()
 
     // Mantra Sessions
     @Query("SELECT * FROM mantra_sessions ORDER BY timestamp DESC")
@@ -119,4 +125,24 @@ interface DevotionalDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertImportedTemple(item: ImportedTempleEntity)
+
+    // Prayer Journal
+    @Query("SELECT * FROM prayer_journal_entries ORDER BY updatedAt DESC")
+    fun observePrayerJournalEntries(): Flow<List<PrayerJournalEntryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPrayerJournalEntry(entry: PrayerJournalEntryEntity)
+
+    @Query("DELETE FROM prayer_journal_entries WHERE id = :id")
+    suspend fun deletePrayerJournalEntry(id: Long)
+
+    // Vratham Tracker
+    @Query("SELECT * FROM vratham_records ORDER BY createdAt DESC")
+    fun observeVrathams(): Flow<List<VrathamRecordEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVratham(record: VrathamRecordEntity)
+
+    @Query("DELETE FROM vratham_records WHERE id = :id")
+    suspend fun deleteVratham(id: Long)
 }

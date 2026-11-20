@@ -103,6 +103,8 @@ data class UserSettingsEntity(
     @PrimaryKey val id: Int = 1,
     val displayName: String = "భక్తుడు",
     val selectedLanguageCode: String = "te",
+    val narrationLanguageCode: String = "te",
+    val customMantraText: String = "",
     val fontSizeScale: Float = 1.0f,
     val ttsSpeed: Float = 1.0f,
     val ttsVoiceGender: String = "default", // "default", "female", "male"
@@ -152,4 +154,26 @@ data class ImportedTempleEntity(
     @PrimaryKey val templeId: String,
     val payloadJson: String,
     val importedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "prayer_journal_entries")
+data class PrayerJournalEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val body: String,
+    val moodTag: String = "భక్తి",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "vratham_records")
+data class VrathamRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val nameTelugu: String,
+    val scheduleDateLabel: String,
+    val pujaStepsText: String,
+    val reminderEnabled: Boolean = true,
+    val completedCount: Int = 0,
+    val lastCompletedDateKey: String = "",
+    val createdAt: Long = System.currentTimeMillis()
 )

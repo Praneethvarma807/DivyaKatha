@@ -7,10 +7,12 @@ import com.example.data.local.DownloadedStoryEntity
 import com.example.data.local.FavoriteEntity
 import com.example.data.local.MantraSessionEntity
 import com.example.data.local.PlaylistEntity
+import com.example.data.local.PrayerJournalEntryEntity
 import com.example.data.local.QuizAttemptEntity
 import com.example.data.local.ReadingProgressEntity
 import com.example.data.local.SearchHistoryEntity
 import com.example.data.local.UserSettingsEntity
+import com.example.data.local.VrathamRecordEntity
 import com.example.model.AnimatedStory
 import com.example.model.AppLanguage
 import com.example.model.DailyDevotionalContent
@@ -101,6 +103,8 @@ class DevotionalRepository(private val dao: DevotionalDao) {
     val playlists: Flow<List<PlaylistEntity>> = dao.observePlaylists()
     val searchHistory: Flow<List<SearchHistoryEntity>> = dao.observeSearchHistory()
     val userSettings: Flow<UserSettingsEntity> = dao.observeSettings().map { it ?: UserSettingsEntity() }
+    val prayerJournalEntries: Flow<List<PrayerJournalEntryEntity>> = dao.observePrayerJournalEntries()
+    val vrathams: Flow<List<VrathamRecordEntity>> = dao.observeVrathams()
 
     suspend fun toggleFavorite(
         itemId: String,
@@ -302,9 +306,33 @@ class DevotionalRepository(private val dao: DevotionalDao) {
 
     suspend fun clearSearchHistory() = dao.clearSearchHistory()
 
+    suspend fun clearReadingProgress() = dao.clearReadingProgress()
+
+    suspend fun clearAudioProgress() = dao.clearAudioProgress()
+
     suspend fun saveSettings(settings: UserSettingsEntity) = dao.upsertSettings(settings)
 
     suspend fun updateSelectedLanguage(current: UserSettingsEntity, language: AppLanguage) {
         dao.upsertSettings(current.copy(selectedLanguageCode = language.code))
+    }
+
+    suspend fun updateNarrationLanguage(current: UserSettingsEntity, language: AppLanguage) {
+        dao.upsertSettings(current.copy(narrationLanguageCode = language.code))
+    }
+
+    suspend fun savePrayerJournalEntry(entry: PrayerJournalEntryEntity) {
+        dao.upsertPrayerJournalEntry(entry)
+    }
+
+    suspend fun deletePrayerJournalEntry(entryId: Long) {
+        dao.deletePrayerJournalEntry(entryId)
+    }
+
+    suspend fun saveVratham(record: VrathamRecordEntity) {
+        dao.upsertVratham(record)
+    }
+
+    suspend fun deleteVratham(recordId: Long) {
+        dao.deleteVratham(recordId)
     }
 }
