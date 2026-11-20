@@ -1,17 +1,17 @@
 # Divya Kathalu — GitHub Actions Android Build Guide
 
-This repository includes `.github/workflows/android-apk.yml` to automatically build and upload Android APK and optional signed Release AAB artifacts on GitHub Actions (`ubuntu-latest`, Node.js 22, Java JDK 21, Android SDK, Gradle 9.3.1).
+This repository includes `.github/workflows/android-apk.yml` to automatically build and upload Android APK and optional signed Release AAB artifacts on GitHub Actions (`ubuntu-latest`, Node.js 22, Java JDK 21, preinstalled GitHub-hosted Android SDK with dynamic Gradle `compileSdk` / `build-tools` detection).
 
 ## Project Layout Compatibility
 
-The workflow automatically detects your repository layout:
+The workflow automatically detects your repository layout, lockfile package manager (`npm`, `pnpm`, or `yarn`), Gradle wrapper version, and required Android SDK packages (`compileSdk` / `buildToolsVersion`) directly from your Gradle configuration—without relying on `android-actions/setup-android` or hardcoded SDK versions:
 
 - **Current AI Studio Native Android Layout (repository root)**:
   - Builds directly with Gradle (`:app:assembleDebug` and optional `:app:bundleRelease`).
   - Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`
   - Release AAB output: `app/build/outputs/bundle/release/app-release.aab`
 - **Capacitor + React/Vite Layout (`package.json` + `android/`)**:
-  - Automatically runs `npm ci` (or `npm install`), `npm run build`, and `npx cap sync android` before running Gradle inside `android/`.
+  - Automatically installs dependencies based on the detected lockfile (`npm ci`, `pnpm install --frozen-lockfile`, or `yarn install --frozen-lockfile`), builds the frontend, and runs Capacitor Android sync before running Gradle inside `android/`.
   - Debug APK output: `android/app/build/outputs/apk/debug/app-debug.apk`
   - Release AAB output: `android/app/build/outputs/bundle/release/app-release.aab`
 

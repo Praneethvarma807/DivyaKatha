@@ -34,29 +34,50 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Detect project layout (Capacitor vs Native Android)
+      - name: Detect project layout & Gradle configuration
         id: layout
         shell: bash
         run: |
           set -euo pipefail
           if [ -f "package.json" ] && [ -d "android" ]; then
-            echo "mode=capacitor" >> "$GITHUB_OUTPUT"
-            echo "android_dir=android" >> "$GITHUB_OUTPUT"
-            echo "has_node=true" >> "$GITHUB_OUTPUT"
+            MODE="capacitor"
+            ANDROID_DIR="android"
+            HAS_NODE="true"
             echo "Detected React/Vite + Capacitor Android layout (android/)"
           elif [ -f "app/build.gradle.kts" ] || [ -f "app/build.gradle" ]; then
-            echo "mode=native" >> "$GITHUB_OUTPUT"
-            echo "android_dir=." >> "$GITHUB_OUTPUT"
+            MODE="native"
+            ANDROID_DIR="."
             if [ -f "package.json" ]; then
-              echo "has_node=true" >> "$GITHUB_OUTPUT"
+              HAS_NODE="true"
             else
-              echo "has_node=false" >> "$GITHUB_OUTPUT"
+              HAS_NODE="false"
             fi
             echo "Detected Native Android Gradle project at repository root (.)"
           else
             echo "::error::Could not locate an Android Gradle project at repository root or android/."
             exit 1
           fi
+
+          # Detect Gradle version from wrapper properties if ./gradlew is not committed
+          GRADLE_VERSION=""
+          WRAPPER_PROPS="${ANDROID_DIR}/gradle/wrapper/gradle-wrapper.properties"
+          if [ ! -f "${ANDROID_DIR}/gradlew" ] && [ -f "$WRAPPER_PROPS" ]; then
+            GRADLE_VERSION=$(sed -nE 's|.*gradle-([0-9]+\.[0-9]+(\.[0-9]+)?)-(bin\|all)\.zip.*|\1|p' "$WRAPPER_PROPS" | head -n 1 || true)
+          fi
+
+          # Detect Node package manager from lockfile
+          PKG_MANAGER="npm"
+          if [ -f "pnpm-lock.yaml" ]; then
+            PKG_MANAGER="pnpm"
+          elif [ -f "yarn.lock" ]; then
+            PKG_MANAGER="yarn"
+          fi
+
+          echo "mode=${MODE}" >> "$GITHUB_OUTPUT"
+          echo "android_dir=${ANDROID_DIR}" >> "$GITHUB_OUTPUT"
+          echo "has_node=${HAS_NODE}" >> "$GITHUB_OUTPUT"
+          echo "pkg_manager=${PKG_MANAGER}" >> "$GITHUB_OUTPUT"
+          echo "gradle_version=${GRADLE_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Configure Node.js
         uses: actions/setup-node@v4
@@ -69,52 +90,204 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Configure Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install required Android SDK packages & accept licenses
+      - name: Configure preinstalled Android SDK & install required packages
+        id: android_sdk
         shell: bash
+        env:
+          ANDROID_DIR: ${{ steps.layout.outputs.android_dir }}
         run: |
           set -euo pipefail
+
+          # 1. Locate preinstalled Android SDK on GitHub-hosted Ubuntu runner
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Preinstalled Android SDK not found at ${SDK_ROOT}."
+            exit 1
+          fi
+
+          SDKMANAGER=""
+          for candidate in \
+            "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" \
+            "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager; do
+            if [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager executable not found under ${SDK_ROOT}."
+            exit 1
+          fi
+
+          SDKMANAGER_DIR="$(dirname "$SDKMANAGER")"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "${SDKMANAGER_DIR}" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+          echo "Using preinstalled Android SDK at ${SDK_ROOT} (sdkmanager: ${SDKMANAGER})"
+
+          # 2. Detect compileSdkVersion (including minorApiLevel) and buildToolsVersion from Gradle files
+          APP_GRADLE=""
+          if [ -f "${ANDROID_DIR}/app/build.gradle.kts" ]; then
+            APP_GRADLE="${ANDROID_DIR}/app/build.gradle.kts"
+          elif [ -f "${ANDROID_DIR}/app/build.gradle" ]; then
+            APP_GRADLE="${ANDROID_DIR}/app/build.gradle"
+          else
+            echo "::error::No app/build.gradle(.kts) found inside ${ANDROID_DIR}."
+            exit 1
+          fi
+
+          strip_comments() {
+            sed -E 's|//.*$||' "$1" | tr '\n' ' '
+          }
+
+          GRADLE_FILES=("$APP_GRADLE")
+          for extra in \
+            "${ANDROID_DIR}/variables.gradle" \
+            "${ANDROID_DIR}/build.gradle.kts" \
+            "${ANDROID_DIR}/build.gradle" \
+            "${ANDROID_DIR}/gradle/libs.versions.toml"; do
+            if [ -f "$extra" ]; then
+              GRADLE_FILES+=("$extra")
+            fi
+          done
+
+          COMPILE_SDK=""
+          COMPILE_SDK_MINOR=""
+          BUILD_TOOLS=""
+
+          # Check AGP 9 block form first: compileSdk { version = release(36) { minorApiLevel = 1 } }
+          APP_CONTENT="$(strip_comments "$APP_GRADLE")"
+          SDK_BLOCK="$(printf '%s' "$APP_CONTENT" | grep -oE 'compileSdk[[:space:]]*\{[^}]*release\([0-9]+\)[^}]*\}' | head -n 1 || true)"
+          if [ -n "$SDK_BLOCK" ]; then
+            COMPILE_SDK="$(printf '%s' "$SDK_BLOCK" | sed -nE 's/.*release\(([0-9]+)\).*/\1/p')"
+            COMPILE_SDK_MINOR="$(printf '%s' "$SDK_BLOCK" | sed -nE 's/.*minorApiLevel[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p')"
+          fi
+
+          # Check standard compileSdk / compileSdkVersion assignments across Gradle config files
+          if [ -z "$COMPILE_SDK" ]; then
+            for gf in "${GRADLE_FILES[@]}"; do
+              CONTENT="$(strip_comments "$gf")"
+              FOUND="$(printf '%s' "$CONTENT" | grep -oE '(compileSdkVersion|compileSdk)[[:space:]]*(=)?[[:space:]]*["'\'']?[0-9]+' | head -n 1 | grep -oE '[0-9]+' || true)"
+              if [ -n "$FOUND" ]; then
+                COMPILE_SDK="$FOUND"
+                break
+              fi
+            done
+          fi
+
+          if [ -z "$COMPILE_SDK" ]; then
+            echo "::error::Could not detect compileSdk / compileSdkVersion from Gradle configuration files."
+            exit 1
+          fi
+
+          # Detect explicit buildToolsVersion if declared in Gradle configuration
+          for gf in "${GRADLE_FILES[@]}"; do
+            CONTENT="$(strip_comments "$gf")"
+            FOUND_BT="$(printf '%s' "$CONTENT" | grep -oE 'buildToolsVersion[[:space:]]*(=)?[[:space:]]*["'\''][0-9]+\.[0-9]+\.[0-9]+["'\'']' | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)"
+            if [ -n "$FOUND_BT" ]; then
+              BUILD_TOOLS="$FOUND_BT"
+              break
+            fi
+          done
+
+          # 3. Accept Android SDK licenses non-interactively
           set +o pipefail
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
           set -o pipefail
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-          # Install Android 36.1 minor API platform if available (used by AGP 9.1 / compileSdk 36.1)
-          sdkmanager "platforms;android-36.1" || true
+
+          # Query available SDK packages once to resolve build-tools and optional minor platform
+          SDK_LIST="$("$SDKMANAGER" --sdk_root="$SDK_ROOT" --list 2>/dev/null || true)"
+          SDK_PKG_NAMES="$(printf '%s\n' "$SDK_LIST" | awk -F'|' '{gsub(/^[ \t\r]+|[ \t\r]+$/, "", $1); print $1}')"
+
+          if [ -z "$BUILD_TOOLS" ]; then
+            BUILD_TOOLS="$(printf '%s\n' "$SDK_PKG_NAMES" | grep -E "^build-tools;${COMPILE_SDK}\.[0-9]+\.[0-9]+$" | sed 's/^build-tools;//' | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$BUILD_TOOLS" ]; then
+            BUILD_TOOLS="$(printf '%s\n' "$SDK_PKG_NAMES" | grep -E '^build-tools;[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^build-tools;//' | sort -V | tail -n 1 || true)"
+          fi
+
+          # 4. Install only the required platform-tools, platform, and build-tools packages
+          SDK_PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}")
+          if [ -n "$COMPILE_SDK_MINOR" ]; then
+            MINOR_PKG="platforms;android-${COMPILE_SDK}.${COMPILE_SDK_MINOR}"
+            if printf '%s\n' "$SDK_PKG_NAMES" | grep -Fxq "$MINOR_PKG"; then
+              SDK_PACKAGES+=("$MINOR_PKG")
+            else
+              echo "Note: ${MINOR_PKG} was not listed by sdkmanager; installing platforms;android-${COMPILE_SDK} (AGP will resolve minor extension if needed)."
+            fi
+          fi
+          if [ -n "$BUILD_TOOLS" ]; then
+            SDK_PACKAGES+=("build-tools;${BUILD_TOOLS}")
+          fi
+
+          echo "Detected compileSdk: ${COMPILE_SDK}${COMPILE_SDK_MINOR:+.${COMPILE_SDK_MINOR}}"
+          echo "Resolved build-tools: ${BUILD_TOOLS:-<AGP default>}"
+          echo "Installing SDK packages: ${SDK_PACKAGES[*]}"
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "${SDK_PACKAGES[@]}"
+
+          echo "compile_sdk=${COMPILE_SDK}${COMPILE_SDK_MINOR:+.${COMPILE_SDK_MINOR}}" >> "$GITHUB_OUTPUT"
+          echo "build_tools=${BUILD_TOOLS}" >> "$GITHUB_OUTPUT"
 
       - name: Configure Gradle & Build Cache
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.3.1"
+          gradle-version: ${{ steps.layout.outputs.gradle_version }}
 
       - name: Install Node.js dependencies
         if: steps.layout.outputs.has_node == 'true'
         shell: bash
+        env:
+          PKG_MANAGER: ${{ steps.layout.outputs.pkg_manager }}
         run: |
           set -euo pipefail
-          if [ -f "package-lock.json" ]; then
-            npm ci
-          else
-            npm install
-          fi
+          case "${PKG_MANAGER}" in
+            pnpm)
+              corepack enable
+              pnpm install --frozen-lockfile
+              ;;
+            yarn)
+              corepack enable
+              yarn install --frozen-lockfile
+              ;;
+            *)
+              if [ -f "package-lock.json" ]; then
+                npm ci
+              else
+                npm install
+              fi
+              ;;
+          esac
 
       - name: Build React production application
         if: steps.layout.outputs.has_node == 'true'
         shell: bash
+        env:
+          PKG_MANAGER: ${{ steps.layout.outputs.pkg_manager }}
         run: |
           set -euo pipefail
-          npm run build
+          case "${PKG_MANAGER}" in
+            pnpm) pnpm run build ;;
+            yarn) yarn build ;;
+            *) npm run build ;;
+          esac
 
       - name: Sync Capacitor Android project
         if: steps.layout.outputs.mode == 'capacitor'
         shell: bash
+        env:
+          PKG_MANAGER: ${{ steps.layout.outputs.pkg_manager }}
         run: |
           set -euo pipefail
-          npx cap sync android
+          case "${PKG_MANAGER}" in
+            pnpm) pnpm exec cap sync android ;;
+            yarn) yarn cap sync android ;;
+            *) npx cap sync android ;;
+          esac
 
       - name: Configure Firebase google-services.json from GitHub Secrets (if not committed)
         id: firebase_config
@@ -379,6 +552,8 @@ jobs:
         shell: bash
         env:
           MODE: ${{ steps.layout.outputs.mode }}
+          COMPILE_SDK: ${{ steps.android_sdk.outputs.compile_sdk }}
+          BUILD_TOOLS: ${{ steps.android_sdk.outputs.build_tools }}
           APK_PATH: ${{ steps.build_debug.outputs.apk_path }}
           APK_SIZE: ${{ steps.build_debug.outputs.apk_size }}
           APK_SHA256: ${{ steps.build_debug.outputs.apk_sha256 }}
@@ -390,6 +565,9 @@ jobs:
             echo "## Divya Kathalu Android Build Summary"
             echo ""
             echo "- **Detected Layout**: \`${MODE}\`"
+            if [ -n "${COMPILE_SDK}" ]; then
+              echo "- **Detected Android SDK**: \`compileSdk ${COMPILE_SDK}\` (Build Tools \`${BUILD_TOOLS:-default}\`)"
+            fi
             if [ -n "${APK_PATH}" ]; then
               echo "- **Debug APK**: \`${APK_PATH}\` (${APK_SIZE})"
               echo "  - Artifact: \`divya-kathalu-debug-apk\`"
