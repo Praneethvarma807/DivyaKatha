@@ -37,21 +37,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,8 +91,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.service.DevotionalNotificationHelper
+import com.example.service.LocalAppStrings
+import com.example.service.MultilingualSearchService
 import com.example.ui.components.DevotionalTopBar
 import com.example.ui.components.TempleCard
 import com.example.ui.theme.BrightGold
@@ -93,21 +106,29 @@ import com.example.ui.theme.SoftIvory
 import com.example.ui.theme.TempleMaroonDark
 import com.example.viewmodel.DivyaKathaluViewModel
 
+/**
+ * Advanced Multilingual & Transliteration Search Screen.
+ * Supports Telugu, English, Hindi, Tamil, Kannada, Malayalam queries across
+ * Stories, Episodes, Songs, Mantras/Slokas, Temples, Festivals, and Quotes.
+ */
 @Composable
 fun GlobalSearchScreen(
     viewModel: DivyaKathaluViewModel,
-    onBack: () -> Unit
+    showBackButton: Boolean = true,
+    onBack: () -> Unit = {}
 ) {
-    BackHandler(onBack = onBack)
+    if (showBackButton) {
+        BackHandler(onBack = onBack)
+    }
 
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val history by viewModel.searchHistory.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+
     var query by remember { mutableStateOf("") }
     var isVoiceActive by remember { mutableStateOf(false) }
-
-    val suggestedTerms = remember {
-        listOf("రామాయణం", "హనుమాన్", "భాగవతం", "కృష్ణ", "అన్నమయ్య", "తిరుమల", "శివ", "ఉగాది")
-    }
 
     val speechRecognizer = remember {
         if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
@@ -136,7 +157,7 @@ fun GlobalSearchScreen(
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "te-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, selectedLanguage.localeTag)
         }
         rec.startListening(intent)
     }
@@ -145,29 +166,12 @@ fun GlobalSearchScreen(
         if (granted) startVoiceSearch()
     }
 
-    val trimmed = query.trim().lowercase()
-    val matchedStories = remember(trimmed) {
-        if (trimmed.isEmpty()) emptyList() else viewModel.repository.stories.filter { s ->
-            s.titleTelugu.lowercase().contains(trimmed) ||
-                s.introTelugu.lowercase().contains(trimmed) ||
-                s.searchKeywords.any { it.lowercase().contains(trimmed) } ||
-                s.chapters.any { ch -> ch.titleTelugu.lowercase().contains(trimmed) || ch.episodes.any { it.titleTelugu.lowercase().contains(trimmed) } }
-        }
+    val trimmed = query.trim()
+    val searchResults = remember(trimmed) {
+        if (trimmed.isEmpty()) null else viewModel.repository.searchAll(trimmed)
     }
-    val matchedSongs = remember(trimmed) {
-        if (trimmed.isEmpty()) emptyList() else viewModel.repository.songs.filter { s ->
-            s.titleTelugu.lowercase().contains(trimmed) || s.searchKeywords.any { it.lowercase().contains(trimmed) }
-        }
-    }
-    val matchedMantras = remember(trimmed) {
-        if (trimmed.isEmpty()) emptyList() else viewModel.repository.mantras.filter { m ->
-            m.nameTelugu.lowercase().contains(trimmed) || m.mantraTextTelugu.lowercase().contains(trimmed) || m.searchKeywords.any { it.lowercase().contains(trimmed) }
-        }
-    }
-    val matchedTemples = remember(trimmed) {
-        if (trimmed.isEmpty()) emptyList() else viewModel.repository.temples.filter { t ->
-            t.nameTelugu.lowercase().contains(trimmed) || t.deityTelugu.lowercase().contains(trimmed) || t.searchKeywords.any { it.lowercase().contains(trimmed) }
-        }
+    val liveSuggestions = remember(trimmed) {
+        MultilingualSearchService.suggestionsFor(trimmed)
     }
 
     Column(
@@ -175,31 +179,65 @@ fun GlobalSearchScreen(
             .fillMaxSize()
             .testTag("global_search_screen")
     ) {
-        DevotionalTopBar(
-            titleTelugu = "వెతకండి (Search)",
-            subtitleTelugu = "తెలుగు లేదా ఆంగ్ల అక్షరాలతో వెతకండి",
-            onBack = onBack
-        )
+        if (showBackButton) {
+            DevotionalTopBar(
+                titleTelugu = strings.searchScreenTitle,
+                subtitleTelugu = strings.searchScreenSubtitle,
+                onBack = onBack
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.searchScreenTitle, style = MaterialTheme.typography.headlineMedium, color = BrightGold)
+                        Text(strings.searchScreenSubtitle, style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
+                    }
+                    IconButton(
+                        onClick = { viewModel.navigateTo(AppRoute.Settings) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle, tint = BrightGold)
+                    }
+                }
+            }
+        }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("కథలు, పాటలు, మంత్రాలు, ఆలయాలు...") },
+                placeholder = { Text(strings.searchPlaceholder) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
-                    IconButton(
-                        onClick = {
-                            val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                            if (ok) startVoiceSearch() else audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Clear, contentDescription = strings.clearLabel)
+                            }
                         }
-                    ) {
-                        Icon(Icons.Default.Mic, contentDescription = "వాయిస్ సెర్చ్", tint = if (isVoiceActive) SaffronOrange else DeepMaroon)
+                        IconButton(
+                            onClick = {
+                                val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                if (ok) startVoiceSearch() else audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        ) {
+                            Icon(Icons.Default.Mic, contentDescription = "Voice search", tint = if (isVoiceActive) SaffronOrange else DeepMaroon)
+                        }
                     }
                 },
                 singleLine = true,
@@ -210,27 +248,31 @@ fun GlobalSearchScreen(
             )
         }
 
+        // Live Suggestions Strip while typing
+        if (liveSuggestions.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                items(liveSuggestions) { term ->
+                    AssistChip(
+                        onClick = {
+                            query = term
+                            viewModel.recordSearchQuery(term)
+                        },
+                        label = { Text(term) }
+                    )
+                }
+            }
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (trimmed.isEmpty()) {
-                item {
-                    Text("సూచించిన పదాలు", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(suggestedTerms) { term ->
-                            AssistChip(
-                                onClick = {
-                                    query = term
-                                    viewModel.recordSearchQuery(term)
-                                },
-                                label = { Text(term) }
-                            )
-                        }
-                    }
-                }
                 if (history.isNotEmpty()) {
                     item {
                         Row(
@@ -238,8 +280,8 @@ fun GlobalSearchScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("ఇటీవలి శోధనలు", style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = { viewModel.clearSearchHistory() }) { Text("క్లియర్") }
+                            Text(strings.recentSearchesTitle, style = MaterialTheme.typography.titleMedium)
+                            TextButton(onClick = { viewModel.clearSearchHistory() }) { Text(strings.clearLabel) }
                         }
                     }
                     items(history, key = { it.query }) { h ->
@@ -256,10 +298,10 @@ fun GlobalSearchScreen(
                         }
                     }
                 }
-            } else {
-                if (matchedStories.isNotEmpty()) {
-                    item { Text("కథలు (${matchedStories.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
-                    items(matchedStories, key = { it.id }) { s ->
+            } else if (searchResults != null) {
+                if (searchResults.stories.isNotEmpty()) {
+                    item { Text("${strings.searchStoriesSection} (${searchResults.stories.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
+                    items(searchResults.stories, key = { "st_${it.id}" }) { s ->
                         TempleCard(
                             onClick = {
                                 viewModel.recordSearchQuery(query)
@@ -272,21 +314,55 @@ fun GlobalSearchScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(s.titleTelugu, style = MaterialTheme.typography.titleSmall)
-                                    Text(s.subtitleTelugu, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = if (s.titleEnglish.isNotBlank()) "${s.titleEnglish} • ${s.subtitleTelugu}" else s.subtitleTelugu,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                if (matchedSongs.isNotEmpty()) {
-                    item { Text("భక్తి పాటలు (${matchedSongs.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
-                    items(matchedSongs, key = { it.id }) { song ->
+                if (searchResults.episodes.isNotEmpty()) {
+                    item { Text("${strings.searchEpisodesSection} (${searchResults.episodes.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
+                    items(searchResults.episodes, key = { "ep_${it.story.id}_${it.episode.id}" }) { hit ->
+                        TempleCard(
+                            onClick = {
+                                viewModel.recordSearchQuery(query)
+                                viewModel.navigateTo(
+                                    AppRoute.StoryDetail(
+                                        storyId = hit.story.id,
+                                        initialChapterId = hit.chapterId,
+                                        initialEpisodeId = hit.episode.id
+                                    )
+                                )
+                            },
+                            contentPadding = PaddingValues(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.MenuBook, contentDescription = null, tint = DeepMaroon)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(hit.episode.titleTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${hit.story.titleTelugu} • ${hit.chapterTitle}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (searchResults.songs.isNotEmpty()) {
+                    item { Text("${strings.searchSongsSection} (${searchResults.songs.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
+                    items(searchResults.songs, key = { "sg_${it.id}" }) { song ->
                         TempleCard(
                             onClick = {
                                 viewModel.recordSearchQuery(query)
                                 viewModel.playDevotionalSong(song)
-                                viewModel.openFullScreenPlayer(true)
+                                viewModel.openFullScreenMusicPlayer(true)
                             },
                             contentPadding = PaddingValues(12.dp)
                         ) {
@@ -295,16 +371,17 @@ fun GlobalSearchScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(song.titleTelugu, style = MaterialTheme.typography.titleSmall)
-                                    Text(song.category.titleTelugu, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${song.artistOrComposerTelugu} • ${song.category.titleTelugu}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
                     }
                 }
 
-                if (matchedMantras.isNotEmpty()) {
-                    item { Text("మంత్రాలు (${matchedMantras.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
-                    items(matchedMantras, key = { it.id }) { m ->
+                if (searchResults.mantras.isNotEmpty()) {
+                    item { Text("${strings.searchMantrasSection} (${searchResults.mantras.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
+                    items(searchResults.mantras, key = { "mn_${it.id}" }) { m ->
+                        val isFav = favorites.any { it.itemId == m.id }
                         TempleCard(
                             onClick = {
                                 viewModel.recordSearchQuery(query)
@@ -315,18 +392,28 @@ fun GlobalSearchScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.SelfImprovement, contentDescription = null, tint = SaffronOrange)
                                 Spacer(Modifier.width(10.dp))
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(m.nameTelugu, style = MaterialTheme.typography.titleSmall)
                                     Text(m.mantraTextTelugu, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.toggleFavorite(m.id, "sloka", m.nameTelugu, m.mantraTextTelugu) },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = strings.addToFavoritesLabel,
+                                        tint = if (isFav) SaffronOrange else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                if (matchedTemples.isNotEmpty()) {
-                    item { Text("పుణ్యక్షేత్రాలు (${matchedTemples.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
-                    items(matchedTemples, key = { it.id }) { t ->
+                if (searchResults.temples.isNotEmpty()) {
+                    item { Text("${strings.searchTemplesSection} (${searchResults.temples.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
+                    items(searchResults.temples, key = { "tp_${it.id}" }) { t ->
                         TempleCard(
                             onClick = {
                                 viewModel.recordSearchQuery(query)
@@ -346,10 +433,54 @@ fun GlobalSearchScreen(
                     }
                 }
 
-                if (matchedStories.isEmpty() && matchedSongs.isEmpty() && matchedMantras.isEmpty() && matchedTemples.isEmpty()) {
+                if (searchResults.festivals.isNotEmpty()) {
+                    item { Text("${strings.searchFestivalsSection} (${searchResults.festivals.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
+                    items(searchResults.festivals, key = { "fv_${it.id}" }) { f ->
+                        TempleCard(
+                            onClick = {
+                                viewModel.recordSearchQuery(query)
+                                viewModel.navigateTo(AppRoute.Panchangam)
+                            },
+                            contentPadding = PaddingValues(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Celebration, contentDescription = null, tint = SaffronOrange)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(f.nameTelugu, style = MaterialTheme.typography.titleSmall)
+                                    Text("${f.dateLabelTelugu} • ${f.significanceTelugu}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (searchResults.quotes.isNotEmpty()) {
+                    item { Text("${strings.searchQuotesSection} (${searchResults.quotes.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
+                    items(searchResults.quotes, key = { "qt_${it.id}" }) { q ->
+                        TempleCard(
+                            onClick = {
+                                viewModel.recordSearchQuery(query)
+                                viewModel.navigateTo(AppRoute.StoryDetail(q.storyId, initialEpisodeId = q.episodeId))
+                            },
+                            contentPadding = PaddingValues(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.FormatQuote, contentDescription = null, tint = DeepMaroon)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(q.quoteTelugu, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(q.sourceTelugu, style = MaterialTheme.typography.labelSmall, color = SaffronOrange)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (searchResults.isEmpty) {
                     item {
                         TempleCard {
-                            Text("“$query” కు ఫలితాలు దొరకలేదు. దయచేసి వేరే తెలుగు లేదా ఆంగ్ల పదంతో ప్రయత్నించండి.", style = MaterialTheme.typography.bodyMedium)
+                            Text("“$query” — ${strings.noSearchResultsMessage}", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -358,87 +489,252 @@ fun GlobalSearchScreen(
     }
 }
 
+/**
+ * Dedicated Favorites Tab Screen (5th Bottom Navigation Tab).
+ * Supports filtering across All, Stories, Episodes, Songs, and Slokas with local Room persistence.
+ */
 @Composable
-fun ProfileAndLibraryScreen(
+fun FavoritesScreen(
     viewModel: DivyaKathaluViewModel,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    var selectedFilter by remember { mutableStateOf("all") }
+
+    val filtered = remember(favorites, selectedFilter) {
+        if (selectedFilter == "all") favorites
+        else favorites.filter { it.itemType == selectedFilter }
+    }
+
+    val filterChips = listOf(
+        "all" to strings.filterAll,
+        "story" to strings.filterStories,
+        "episode" to strings.filterEpisodes,
+        "song" to strings.filterSongs,
+        "sloka" to strings.filterSlokas
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("favorites_screen")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.favoritesTitle, style = MaterialTheme.typography.headlineMedium, color = BrightGold)
+                    Text(strings.favoritesSubtitle, style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
+                }
+                IconButton(
+                    onClick = { viewModel.navigateTo(AppRoute.Settings) },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("favorites_settings_button")
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle, tint = BrightGold)
+                }
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(filterChips) { (key, label) ->
+                val count = if (key == "all") favorites.size else favorites.count { it.itemType == key }
+                FilterChip(
+                    selected = selectedFilter == key,
+                    onClick = { selectedFilter = key },
+                    label = { Text("$label ($count)") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DeepMaroon,
+                        selectedLabelColor = BrightGold
+                    )
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (filtered.isEmpty()) {
+                item {
+                    TempleCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = SaffronOrange, modifier = Modifier.size(42.dp))
+                            Text(strings.emptyFavoritesTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(strings.emptyFavoritesBody, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            } else {
+                items(filtered, key = { it.itemId }) { fav ->
+                    TempleCard(
+                        onClick = {
+                            when (fav.itemType) {
+                                "story" -> viewModel.navigateTo(AppRoute.StoryDetail(fav.itemId))
+                                "episode" -> {
+                                    val parentId = fav.parentStoryId
+                                    val epId = fav.itemId.removePrefix("ep_${parentId}_")
+                                    if (!parentId.isNullOrBlank()) {
+                                        viewModel.navigateTo(AppRoute.StoryDetail(parentId, initialEpisodeId = epId))
+                                    }
+                                }
+                                "song" -> viewModel.repository.getSongById(fav.itemId)?.let {
+                                    viewModel.playDevotionalSong(it)
+                                    viewModel.openFullScreenMusicPlayer(true)
+                                }
+                                "sloka" -> viewModel.navigateTo(AppRoute.Japamala)
+                                else -> viewModel.navigateTo(AppRoute.Wallpapers)
+                            }
+                        },
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val icon = when (fav.itemType) {
+                                "story" -> Icons.Default.AutoStories
+                                "episode" -> Icons.Default.MenuBook
+                                "song" -> Icons.Default.MusicNote
+                                "sloka" -> Icons.Default.SelfImprovement
+                                else -> Icons.Default.Favorite
+                            }
+                            Icon(icon, contentDescription = null, tint = SaffronOrange)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(fav.titleTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(fav.subtitleTelugu, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(
+                                onClick = {
+                                    viewModel.toggleFavorite(fav.itemId, fav.itemType, fav.titleTelugu, fav.subtitleTelugu, fav.parentStoryId)
+                                },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(Icons.Default.Favorite, contentDescription = strings.removeFromFavoritesLabel, tint = SaffronOrange)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Settings, 6-Language Selector, Bookmarks & Offline Downloads Screen.
+ * Operates completely without Firebase Authentication — persists all preferences locally in Room.
+ */
+@Composable
+fun SettingsAndOfflineScreen(
+    viewModel: DivyaKathaluViewModel,
+    onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
+
     val context = LocalContext.current
     val devotional = LocalDevotionalColors.current
-    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val strings = LocalAppStrings.current
+    val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val downloads by viewModel.downloadedStories.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
     val mantraSessions by viewModel.mantraSessions.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Library, 1 = Offline Downloads, 2 = Settings & Reminders
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Settings & Language, 1 = Offline, 2 = Bookmarks
     var editableName by remember(settings.displayName) { mutableStateOf(settings.displayName) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             DevotionalNotificationHelper.sendDevotionalReminder(
                 context,
-                "దివ్య కథలు — భక్తి స్మరణ",
-                "శ్రీరామ జయం! నేటి నిత్య పూజ మరియు మంత్ర జపం కోసం సమయం అయింది."
+                "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
+                "Sri Rama Jayam! Time for your daily devotional reading & chanting."
             )
-            Toast.makeText(context, "భక్తి రిమైండర్ పంపబడింది!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Reminder sent!", Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(context, "నోటిఫికేషన్ అనుమతి నిరాకరించబడింది.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Notification permission denied.", Toast.LENGTH_SHORT).show()
         }
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .testTag("profile_library_screen")
+            .testTag("settings_offline_screen")
     ) {
-        // Profile Header
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
-                .statusBarsPadding()
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = BrightGold.copy(alpha = 0.22f),
-                    border = BorderStroke(1.5.dp, BrightGold),
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = BrightGold, modifier = Modifier.size(30.dp))
+        if (onBack != null) {
+            DevotionalTopBar(
+                titleTelugu = strings.settingsTitle,
+                subtitleTelugu = "${selectedLanguage.nativeName} • ${settings.displayName}",
+                onBack = onBack
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
+                    .statusBarsPadding()
+                    .padding(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = BrightGold.copy(alpha = 0.22f),
+                        border = BorderStroke(1.5.dp, BrightGold),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Person, contentDescription = null, tint = BrightGold, modifier = Modifier.size(28.dp))
+                        }
                     }
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(settings.displayName, style = MaterialTheme.typography.titleLarge, color = BrightGold)
-                    Text("అతిథి మోడ్ • లోకల్ స్టోరేజ్ (ఆఫ్‌లైన్ సిద్ధం)", style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "పఠన శ్రేణి: ${settings.readingStreakDays} రో. • జప శ్రేణి: ${settings.chantingStreakDays} రో. • మొత్తం జప సెషన్లు: ${mantraSessions.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrightGold.copy(alpha = 0.9f)
-                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.settingsTitle, style = MaterialTheme.typography.titleLarge, color = BrightGold)
+                        Text(
+                            text = "${settings.displayName} • ${selectedLanguage.nativeName} • ${mantraSessions.size} sessions",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SoftIvory.copy(alpha = 0.85f)
+                        )
+                    }
                 }
             }
         }
 
         TabRow(selectedTabIndex = selectedTab, contentColor = DeepMaroon) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("నా లైబ్రరీ") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("ఆఫ్‌లైన్ (${downloads.size})") })
-            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("సెట్టింగ్స్") })
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(strings.settingsTitle.substringBefore(" &")) })
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("${strings.offlineLibraryTab} (${downloads.size})") })
+            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("${strings.bookmarksTab} (${bookmarks.size})") })
         }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 115.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (selectedTab) {
                 0 -> {
-                    // Guest Mode & Cloud Sync Status Note
+                    // Local Storage / No Login Required Notice
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -449,7 +745,7 @@ fun ProfileAndLibraryScreen(
                             Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Default.CloudOff, contentDescription = null, tint = DeepMaroon)
                                 Text(
-                                    text = "మీ ఇష్టమైనవి, బుక్‌మార్క్‌లు, పఠన పురోగతి మరియు జప చరిత్ర పరికరంలో సురక్షితంగా సేవ్ చేయబడుతున్నాయి. క్లౌడ్ సింక్ కోసం Firebase అవసరం.",
+                                    text = strings.localStorageNotice,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TempleMaroonDark
                                 )
@@ -457,42 +753,227 @@ fun ProfileAndLibraryScreen(
                         }
                     }
 
-                    item { Text("ఇష్టమైనవి (${favorites.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
-                    if (favorites.isEmpty()) {
-                        item {
-                            TempleCard {
-                                Text("ఇంకా ఇష్టమైన కథలు లేదా పాటలు చేర్చబడలేదు. కథ లేదా పాటపై హృదయం గుర్తును నొక్కండి.", style = MaterialTheme.typography.bodySmall)
+                    // 6-Language Selector Card (Telugu, English, Hindi, Tamil, Kannada, Malayalam)
+                    item {
+                        TempleCard(modifier = Modifier.testTag("language_selector_card")) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Language, contentDescription = null, tint = DeepMaroon)
+                                Column {
+                                    Text(strings.languageSettingsTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(strings.languageSettingsSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                        }
-                    } else {
-                        items(favorites, key = { it.itemId }) { fav ->
-                            TempleCard(
-                                onClick = {
-                                    when (fav.itemType) {
-                                        "story" -> viewModel.navigateTo(AppRoute.StoryDetail(fav.itemId))
-                                        "song" -> viewModel.repository.getSongById(fav.itemId)?.let { viewModel.playDevotionalSong(it) }
-                                        else -> viewModel.navigateTo(AppRoute.Wallpapers)
-                                    }
-                                },
-                                contentPadding = PaddingValues(12.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Favorite, contentDescription = null, tint = SaffronOrange)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(fav.titleTelugu, style = MaterialTheme.typography.titleSmall)
-                                        Text(fav.subtitleTelugu, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(10.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppLanguage.entries.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        pair.forEach { lang ->
+                                            val isSelected = selectedLanguage == lang
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (isSelected) DeepMaroon else MaterialTheme.colorScheme.surfaceVariant,
+                                                border = BorderStroke(1.dp, if (isSelected) BrightGold else devotional.goldBorder.copy(alpha = 0.5f)),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { viewModel.selectLanguage(lang) }
+                                                    .testTag("lang_option_${lang.code}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Column {
+                                                        Text(
+                                                            text = lang.nativeName,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = if (isSelected) BrightGold else MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = lang.englishName,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (isSelected) SoftIvory.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    if (isSelected) {
+                                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = BrightGold, modifier = Modifier.size(18.dp))
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    item { Text("బుక్‌మార్క్‌లు (${bookmarks.size})", style = MaterialTheme.typography.titleMedium, color = DeepMaroon) }
+                    // Display Name (Local Device Preference — No Account)
+                    item {
+                        TempleCard {
+                            Text("Display Name (Local Device)", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = editableName,
+                                    onValueChange = { editableName = it },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        if (editableName.isNotBlank()) {
+                                            viewModel.updateSettings { it.copy(displayName = editableName.trim()) }
+                                            Toast.makeText(context, "${strings.saveLabel} ✓", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
+                                ) {
+                                    Text(strings.saveLabel)
+                                }
+                            }
+                        }
+                    }
+
+                    // Appearance & Font Size
+                    item {
+                        TempleCard {
+                            Text(strings.appearanceTitle, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.DarkMode, contentDescription = null, tint = DeepMaroon)
+                                    Text(strings.darkModeLabel, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Switch(
+                                    checked = settings.darkThemeEnabled,
+                                    onCheckedChange = { enabled -> viewModel.updateSettings { it.copy(darkThemeEnabled = enabled) } }
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("${strings.fontSizeLabel}: ${(settings.fontSizeScale * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                            Slider(
+                                value = settings.fontSizeScale,
+                                onValueChange = { scale -> viewModel.updateSettings { it.copy(fontSizeScale = scale) } },
+                                valueRange = 0.85f..1.5f
+                            )
+                        }
+                    }
+
+                    // Devotional Reminders
+                    item {
+                        TempleCard {
+                            Text(strings.remindersTitle, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(6.dp))
+                            ReminderToggleRow("Morning Pooja Reminder", settings.morningPoojaReminder) { v ->
+                                viewModel.updateSettings { it.copy(morningPoojaReminder = v) }
+                            }
+                            ReminderToggleRow("Evening Pooja Reminder", settings.eveningPoojaReminder) { v ->
+                                viewModel.updateSettings { it.copy(eveningPoojaReminder = v) }
+                            }
+                            ReminderToggleRow("Daily Mantra Chanting Reminder", settings.dailyMantraReminder) { v ->
+                                viewModel.updateSettings { it.copy(dailyMantraReminder = v) }
+                            }
+                            ReminderToggleRow("Daily Devotional Story Reminder", settings.dailyStoryReminder) { v ->
+                                viewModel.updateSettings { it.copy(dailyStoryReminder = v) }
+                            }
+                            ReminderToggleRow("Festival Calendar Alerts", settings.festivalReminder) { v ->
+                                viewModel.updateSettings { it.copy(festivalReminder = v) }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                                        if (granted) {
+                                            DevotionalNotificationHelper.sendDevotionalReminder(
+                                                context,
+                                                "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
+                                                "Sri Rama Jayam! Time for daily devotional reading & mantra chanting."
+                                            )
+                                            Toast.makeText(context, "Reminder sent!", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    } else {
+                                        DevotionalNotificationHelper.sendDevotionalReminder(
+                                            context,
+                                            "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
+                                            "Sri Rama Jayam! Time for daily devotional reading & mantra chanting."
+                                        )
+                                        Toast.makeText(context, "Reminder sent!", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("test_notification_button")
+                            ) {
+                                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.testReminderButton)
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    val totalKb = downloads.sumOf { it.sizeKb }
+                    item {
+                        TempleCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(strings.offlineManagerTitle, style = MaterialTheme.typography.titleMedium)
+                                    Text("${downloads.size} items • $totalKb KB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (downloads.isNotEmpty()) {
+                                    TextButton(onClick = { viewModel.clearAllDownloads() }) { Text(strings.clearAllDownloadsLabel) }
+                                }
+                            }
+                        }
+                    }
+                    if (downloads.isEmpty()) {
+                        item {
+                            TempleCard {
+                                Text(strings.offlineEmptyMessage, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    } else {
+                        items(downloads, key = { it.storyId }) { dl ->
+                            TempleCard(
+                                onClick = { viewModel.navigateTo(AppRoute.StoryDetail(dl.storyId)) },
+                                contentPadding = PaddingValues(12.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.DownloadDone, contentDescription = null, tint = DeepMaroon)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(dl.titleTelugu, style = MaterialTheme.typography.titleSmall)
+                                        Text("${dl.categoryTitleTelugu} • ${dl.sizeKb} KB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(onClick = { viewModel.deleteDownload(dl.storyId) }, modifier = Modifier.size(44.dp)) {
+                                        Icon(Icons.Default.Delete, contentDescription = strings.deleteLabel)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
                     if (bookmarks.isEmpty()) {
                         item {
                             TempleCard {
-                                Text("ఇంకా బుక్‌మార్క్‌లు లేవు. ఏదైనా కథా అధ్యాయాన్ని బుక్‌మార్క్ చేసి ఇక్కడ నుండి తక్షణమే తెరవండి.", style = MaterialTheme.typography.bodySmall)
+                                Text("No bookmarks saved yet. Tap the bookmark icon while reading any episode.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     } else {
@@ -517,169 +998,6 @@ fun ProfileAndLibraryScreen(
                                         Text(bm.storyTitleTelugu, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-
-                1 -> {
-                    val totalKb = downloads.sumOf { it.sizeKb }
-                    item {
-                        TempleCard {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("ఆఫ్‌లైన్ డౌన్‌లోడ్ మేనేజర్", style = MaterialTheme.typography.titleMedium)
-                                    Text("సేవ్ చేసిన కథలు: ${downloads.size} • ఉపయోగించిన స్థలం: $totalKb KB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (downloads.isNotEmpty()) {
-                                    TextButton(onClick = { viewModel.clearAllDownloads() }) { Text("అన్నీ తొలగించు") }
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "ఆఫ్‌లైన్ ఫీచర్లు: కథలు, బుక్‌మార్క్‌లు, ఇష్టమైనవి, జపమాల, పూజ, పంచాంగం. ఆన్‌లైన్ ఫీచర్లు: ప్రత్యక్ష AI (Firebase AI Logic).",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SaffronOrange
-                            )
-                        }
-                    }
-                    if (downloads.isEmpty()) {
-                        item {
-                            TempleCard {
-                                Text("ఇంకా కథలు ఆఫ్‌లైన్ కోసం డౌన్‌లోడ్ చేయబడలేదు. ఏదైనా కథను తెరిచి డౌన్‌లోడ్ బటన్ నొక్కండి.", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    } else {
-                        items(downloads, key = { it.storyId }) { dl ->
-                            TempleCard(
-                                onClick = { viewModel.navigateTo(AppRoute.StoryDetail(dl.storyId)) },
-                                contentPadding = PaddingValues(12.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.DownloadDone, contentDescription = null, tint = DeepMaroon)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(dl.titleTelugu, style = MaterialTheme.typography.titleSmall)
-                                        Text("${dl.categoryTitleTelugu} • ${dl.sizeKb} KB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    IconButton(onClick = { viewModel.deleteDownload(dl.storyId) }, modifier = Modifier.size(44.dp)) {
-                                        Icon(Icons.Default.Delete, contentDescription = "తొలగించు")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                2 -> {
-                    item {
-                        TempleCard {
-                            Text("భక్తుని పేరు (Guest Profile)", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = editableName,
-                                    onValueChange = { editableName = it },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(
-                                    onClick = {
-                                        if (editableName.isNotBlank()) {
-                                            viewModel.updateSettings { it.copy(displayName = editableName.trim()) }
-                                            Toast.makeText(context, "పేరు సేవ్ చేయబడింది!", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
-                                ) {
-                                    Text("సేవ్")
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        TempleCard {
-                            Text("రూపం & అక్షర పరిమాణం", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Default.DarkMode, contentDescription = null, tint = DeepMaroon)
-                                    Text("రాత్రి ఆలయ థీమ్ (Dark Mode)", style = MaterialTheme.typography.bodyMedium)
-                                }
-                                Switch(
-                                    checked = settings.darkThemeEnabled,
-                                    onCheckedChange = { enabled -> viewModel.updateSettings { it.copy(darkThemeEnabled = enabled) } }
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text("తెలుగు అక్షర పరిమాణం: ${(settings.fontSizeScale * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
-                            Slider(
-                                value = settings.fontSizeScale,
-                                onValueChange = { scale -> viewModel.updateSettings { it.copy(fontSizeScale = scale) } },
-                                valueRange = 0.85f..1.5f
-                            )
-                        }
-                    }
-
-                    item {
-                        TempleCard {
-                            Text("భక్తి రిమైండర్ నోటిఫికేషన్లు", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(6.dp))
-                            ReminderToggleRow("ఉదయకాల పూజ రిమైండర్", settings.morningPoojaReminder) { v ->
-                                viewModel.updateSettings { it.copy(morningPoojaReminder = v) }
-                            }
-                            ReminderToggleRow("సాయంకాల పూజ రిమైండర్", settings.eveningPoojaReminder) { v ->
-                                viewModel.updateSettings { it.copy(eveningPoojaReminder = v) }
-                            }
-                            ReminderToggleRow("దినసరి మంత్ర జప రిమైండర్", settings.dailyMantraReminder) { v ->
-                                viewModel.updateSettings { it.copy(dailyMantraReminder = v) }
-                            }
-                            ReminderToggleRow("నేటి భక్తి కథ సూచన", settings.dailyStoryReminder) { v ->
-                                viewModel.updateSettings { it.copy(dailyStoryReminder = v) }
-                            }
-                            ReminderToggleRow("తెలుగు పండుగల హెచ్చరిక", settings.festivalReminder) { v ->
-                                viewModel.updateSettings { it.copy(festivalReminder = v) }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                                        if (granted) {
-                                            DevotionalNotificationHelper.sendDevotionalReminder(
-                                                context,
-                                                "దివ్య కథలు — భక్తి స్మరణ",
-                                                "శ్రీరామ జయం! నేటి నిత్య పూజ మరియు మంత్ర జపం కోసం సమయం అయింది."
-                                            )
-                                            Toast.makeText(context, "భక్తి రిమైండర్ పంపబడింది!", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                    } else {
-                                        DevotionalNotificationHelper.sendDevotionalReminder(
-                                            context,
-                                            "దివ్య కథలు — భక్తి స్మరణ",
-                                            "శ్రీరామ జయం! నేటి నిత్య పూజ మరియు మంత్ర జపం కోసం సమయం అయింది."
-                                        )
-                                        Toast.makeText(context, "భక్తి రిమైండర్ పంపబడింది!", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("test_notification_button")
-                            ) {
-                                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("రిమైండర్ నోటిఫికేషన్ పరీక్షించు")
                             }
                         }
                     }

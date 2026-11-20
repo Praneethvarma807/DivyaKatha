@@ -37,11 +37,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
@@ -50,6 +54,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -77,7 +82,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.service.TtsPlayerState
+import com.example.service.LocalAppStrings
+import com.example.service.StoryAudioMode
+import com.example.service.StoryNarrationState
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.DeepMaroon
 import com.example.ui.theme.LocalDevotionalColors
@@ -413,17 +420,22 @@ fun TeluguVoiceMissingBanner(
 
 @Composable
 fun MiniAudioPlayerBar(
-    ttsState: TtsPlayerState,
+    ttsState: StoryNarrationState,
     onOpenFullPlayer: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val track = ttsState.currentTrack ?: return
-    val progress = if (track.sentences.isNotEmpty()) {
-        (ttsState.currentSentenceIndex + 1).toFloat() / track.sentences.size.toFloat()
-    } else 0f
+    val progress = when {
+        ttsState.audioMode == StoryAudioMode.RECORDED_AUDIO && ttsState.durationMs > 0L ->
+            (ttsState.currentPositionMs.toFloat() / ttsState.durationMs.toFloat()).coerceIn(0f, 1f)
+        track.sentences.isNotEmpty() ->
+            (ttsState.currentSentenceIndex + 1).toFloat() / track.sentences.size.toFloat()
+        else -> 0f
+    }
 
     Surface(
         modifier = modifier
@@ -461,37 +473,54 @@ fun MiniAudioPlayerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val subtitle = when {
+                        ttsState.errorMessage != null -> ttsState.errorMessage
+                        ttsState.isLoading || ttsState.isBuffering -> strings.storyAudioBuffering
+                        ttsState.audioMode == StoryAudioMode.RECORDED_AUDIO && ttsState.durationMs > 0L ->
+                            "${track.subtitleTelugu} • ${formatDurationMs(ttsState.currentPositionMs)}/${formatDurationMs(ttsState.durationMs)}"
+                        else -> "${track.subtitleTelugu} • ${ttsState.currentSentenceIndex + 1}/${track.sentences.size}"
+                    }
                     Text(
-                        text = "${track.subtitleTelugu} • ${ttsState.currentSentenceIndex + 1}/${track.sentences.size}",
+                        text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = BrightGold,
+                        color = if (ttsState.errorMessage != null) SaffronGlow else BrightGold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(
-                    onClick = onTogglePlayPause,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("mini_player_play_pause")
-                ) {
-                    Icon(
-                        imageVector = if (ttsState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (ttsState.isPlaying) "నిలిపివేయి" else "ప్లే చేయి",
-                        tint = BrightGold
+                if (ttsState.isLoading || ttsState.isBuffering) {
+                    CircularProgressIndicator(
+                        color = BrightGold,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .size(22.dp)
                     )
+                } else {
+                    IconButton(
+                        onClick = onTogglePlayPause,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("mini_player_play_pause")
+                    ) {
+                        Icon(
+                            imageVector = if (ttsState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (ttsState.isPlaying) strings.pauseLabel else strings.playLabel,
+                            tint = BrightGold
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onNext,
                     modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "తదుపరి వాక్యం", tint = SoftIvory)
+                    Icon(Icons.Default.SkipNext, contentDescription = strings.nextLabel, tint = SoftIvory)
                 }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "మూసివేయి", tint = SoftIvory.copy(alpha = 0.7f))
+                    Icon(Icons.Default.Close, contentDescription = strings.closeLabel, tint = SoftIvory.copy(alpha = 0.7f))
                 }
             }
             LinearProgressIndicator(
@@ -508,13 +537,18 @@ fun MiniAudioPlayerBar(
 
 @Composable
 fun FullScreenAudioPlayerOverlay(
-    ttsState: TtsPlayerState,
+    ttsState: StoryNarrationState,
     onClose: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onStop: () -> Unit,
+    onRestart: () -> Unit = {},
+    onRetry: () -> Unit = {},
+    onPreviousEpisode: () -> Unit = {},
+    onNextEpisode: () -> Unit = {},
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Int) -> Unit,
+    onSeekMs: (Long) -> Unit = {},
     onSpeedChange: (Float) -> Unit,
     onVoiceGenderChange: (String) -> Unit,
     onToggleRepeat: () -> Unit,
@@ -523,6 +557,7 @@ fun FullScreenAudioPlayerOverlay(
     onSetSleepTimer: (Int) -> Unit,
     onInstallTeluguVoice: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val track = ttsState.currentTrack ?: return
     val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     val timers = listOf(0, 5, 15, 30, 60)
@@ -559,31 +594,66 @@ fun FullScreenAudioPlayerOverlay(
                         .size(48.dp)
                         .testTag("close_full_player_button")
                 ) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "క్రిందికి దించు", tint = BrightGold)
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = strings.closeLabel, tint = BrightGold)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("దివ్య ఆడియో ప్లేయర్", style = MaterialTheme.typography.titleMedium, color = BrightGold)
-                    Text("తెలుగు (te-IN) శ్రవణం", style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.75f))
+                    Text(strings.storyNarrationTitle, style = MaterialTheme.typography.titleMedium, color = BrightGold)
+                    val modeTag = if (ttsState.audioMode == StoryAudioMode.RECORDED_AUDIO) {
+                        "Recorded Audio • ${track.language.nativeName}"
+                    } else {
+                        "${track.language.nativeName} (${track.language.localeTag})"
+                    }
+                    Text(modeTag, style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.75f))
                 }
                 IconButton(onClick = onStop, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Stop, contentDescription = "ఆపివేయి", tint = SoftIvory)
+                    Icon(Icons.Default.Stop, contentDescription = strings.stopLabel, tint = SoftIvory)
                 }
             }
 
-            if (!ttsState.isTeluguVoiceAvailable && ttsState.voiceStatusMessageTelugu.isNotBlank()) {
+            if (ttsState.errorMessage != null) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = SaffronOrange.copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, SaffronGlow),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("story_audio_error_banner")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(strings.storyPlaybackErrorTitle, style = MaterialTheme.typography.titleSmall, color = BrightGold, fontWeight = FontWeight.Bold)
+                        Text(ttsState.errorMessage, style = MaterialTheme.typography.bodySmall, color = SoftIvory)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onRetry, border = BorderStroke(1.dp, BrightGold)) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, tint = BrightGold, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.retryLabel, color = BrightGold)
+                            }
+                            if (!ttsState.isLanguageVoiceAvailable) {
+                                OutlinedButton(onClick = onInstallTeluguVoice, border = BorderStroke(1.dp, SoftIvory)) {
+                                    Text(strings.voiceInstallAction, color = SoftIvory)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (!ttsState.isLanguageVoiceAvailable && ttsState.voiceStatusMessage.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 TeluguVoiceMissingBanner(
-                    messageTelugu = ttsState.voiceStatusMessageTelugu,
+                    messageTelugu = ttsState.voiceStatusMessage,
                     onInstallClick = onInstallTeluguVoice
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             // Large Devotional Artwork with golden ring
             Box(
                 modifier = Modifier
-                    .size(230.dp)
+                    .size(216.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(BrightGold.copy(alpha = 0.2f))
                     .padding(3.dp)
@@ -598,7 +668,7 @@ fun FullScreenAudioPlayerOverlay(
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
 
             Text(
                 text = track.titleTelugu,
@@ -608,24 +678,31 @@ fun FullScreenAudioPlayerOverlay(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = track.subtitleTelugu,
+                text = if (track.episodeNumber > 0) "${track.subtitleTelugu} • #${track.episodeNumber}" else track.subtitleTelugu,
                 style = MaterialTheme.typography.bodyMedium,
                 color = BrightGold,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
-            GoldenWaveform(
-                isPlaying = ttsState.isPlaying,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-            )
+            if (ttsState.isLoading || ttsState.isBuffering) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(color = BrightGold, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    Text(strings.storyAudioBuffering, style = MaterialTheme.typography.labelMedium, color = BrightGold)
+                }
+            } else {
+                GoldenWaveform(
+                    isPlaying = ttsState.isPlaying,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                )
+            }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // Active synchronized Telugu sentence display
+            // Active synchronized sentence display
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = Color.White.copy(alpha = 0.08f),
@@ -643,41 +720,61 @@ fun FullScreenAudioPlayerOverlay(
 
             Spacer(Modifier.height(12.dp))
 
-            // Seek Slider across paragraphs/sentences
-            val maxIdx = (track.sentences.size - 1).coerceAtLeast(1)
-            Slider(
-                value = ttsState.currentSentenceIndex.toFloat().coerceIn(0f, maxIdx.toFloat()),
-                onValueChange = { onSeek(it.toInt()) },
-                valueRange = 0f..maxIdx.toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = BrightGold,
-                    activeTrackColor = BrightGold,
-                    inactiveTrackColor = SoftIvory.copy(alpha = 0.25f)
-                )
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "భాగం ${ttsState.currentSentenceIndex + 1} / ${track.sentences.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SoftIvory.copy(alpha = 0.75f)
-                )
-                if (ttsState.sleepTimerRemainingSec > 0) {
-                    val m = ttsState.sleepTimerRemainingSec / 60
-                    val s = ttsState.sleepTimerRemainingSec % 60
-                    Text(
-                        text = "స్లీప్ టైమర్: %02d:%02d".format(m, s),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrightGold
+            // Seek Slider: Millisecond seek for recorded audio, sentence seek for narration TTS
+            if (ttsState.audioMode == StoryAudioMode.RECORDED_AUDIO && ttsState.durationMs > 0L) {
+                Slider(
+                    value = ttsState.currentPositionMs.toFloat().coerceIn(0f, ttsState.durationMs.toFloat()),
+                    onValueChange = { onSeekMs(it.toLong()) },
+                    valueRange = 0f..ttsState.durationMs.toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = BrightGold,
+                        activeTrackColor = BrightGold,
+                        inactiveTrackColor = SoftIvory.copy(alpha = 0.25f)
                     )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(formatDurationMs(ttsState.currentPositionMs), style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.75f))
+                    Text(formatDurationMs(ttsState.durationMs), style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.75f))
+                }
+            } else {
+                val maxIdx = (track.sentences.size - 1).coerceAtLeast(1)
+                Slider(
+                    value = ttsState.currentSentenceIndex.toFloat().coerceIn(0f, maxIdx.toFloat()),
+                    onValueChange = { onSeek(it.toInt()) },
+                    valueRange = 0f..maxIdx.toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = BrightGold,
+                        activeTrackColor = BrightGold,
+                        inactiveTrackColor = SoftIvory.copy(alpha = 0.25f)
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${ttsState.currentSentenceIndex + 1} / ${track.sentences.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SoftIvory.copy(alpha = 0.75f)
+                    )
+                    if (ttsState.sleepTimerRemainingSec > 0) {
+                        val m = ttsState.sleepTimerRemainingSec / 60
+                        val s = ttsState.sleepTimerRemainingSec % 60
+                        Text(
+                            text = "%02d:%02d".format(m, s),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BrightGold
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // Main Transport Controls
+            // Main Transport Controls (Repeat, Prev Sentence, Play/Pause, Next Sentence, Restart)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -686,12 +783,12 @@ fun FullScreenAudioPlayerOverlay(
                 IconButton(onClick = onToggleRepeat, modifier = Modifier.size(48.dp)) {
                     Icon(
                         Icons.Default.Repeat,
-                        contentDescription = "పునరావృతం",
+                        contentDescription = strings.repeatLabel,
                         tint = if (ttsState.repeatEnabled) BrightGold else SoftIvory.copy(alpha = 0.45f)
                     )
                 }
-                IconButton(onClick = onPrevious, modifier = Modifier.size(54.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "మునుపటి వాక్యం", tint = SoftIvory, modifier = Modifier.size(34.dp))
+                IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
+                    Icon(Icons.Default.FastRewind, contentDescription = strings.previousLabel, tint = SoftIvory, modifier = Modifier.size(30.dp))
                 }
                 Button(
                     onClick = onTogglePlayPause,
@@ -699,31 +796,55 @@ fun FullScreenAudioPlayerOverlay(
                     colors = ButtonDefaults.buttonColors(containerColor = BrightGold, contentColor = TempleMaroonDark),
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier
-                        .size(68.dp)
+                        .size(66.dp)
                         .testTag("full_player_play_pause")
                 ) {
                     Icon(
                         imageVector = if (ttsState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (ttsState.isPlaying) "నిలిపివేయి" else "ప్లే చేయి",
-                        modifier = Modifier.size(36.dp)
+                        contentDescription = if (ttsState.isPlaying) strings.pauseLabel else strings.playLabel,
+                        modifier = Modifier.size(34.dp)
                     )
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(54.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "తదుపరి వాక్యం", tint = SoftIvory, modifier = Modifier.size(34.dp))
+                IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
+                    Icon(Icons.Default.FastForward, contentDescription = strings.nextLabel, tint = SoftIvory, modifier = Modifier.size(30.dp))
                 }
-                IconButton(onClick = onToggleTanpura, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        Icons.Default.GraphicEq,
-                        contentDescription = "తంబూర నాదం",
-                        tint = if (ttsState.tanpuraEnabled) BrightGold else SoftIvory.copy(alpha = 0.45f)
-                    )
+                IconButton(onClick = onRestart, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Replay, contentDescription = strings.restartLabel, tint = SoftIvory)
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(10.dp))
+
+            // Previous / Next Episode Controls
+            if (track.storyId != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onPreviousEpisode,
+                        border = BorderStroke(1.dp, TempleGold.copy(alpha = 0.6f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = BrightGold, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(strings.previousStoryButton, color = SoftIvory, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = onNextEpisode,
+                        border = BorderStroke(1.dp, TempleGold.copy(alpha = 0.6f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(strings.nextStoryButton, color = SoftIvory, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Default.SkipNext, contentDescription = null, tint = BrightGold, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
 
             // Speed controls (0.75x .. 2x)
-            Text("వేగం (Playback Speed)", style = MaterialTheme.typography.labelMedium, color = BrightGold)
+            Text("Playback Speed", style = MaterialTheme.typography.labelMedium, color = BrightGold)
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(speeds) { sp ->
@@ -743,11 +864,9 @@ fun FullScreenAudioPlayerOverlay(
 
             Spacer(Modifier.height(12.dp))
 
-            // Telugu Voice & Auto-Next Row
-            Text("తెలుగు స్వరం & నియంత్రణలు", style = MaterialTheme.typography.labelMedium, color = BrightGold)
-            Spacer(Modifier.height(6.dp))
+            // Voice, Tanpura & Auto-Next Row
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val voices = listOf("default" to "సహజం", "female" to "స్త్రీ స్వరం", "male" to "పురుష స్వరం")
+                val voices = listOf("default" to "Default", "female" to "Female", "male" to "Male")
                 items(voices) { (key, label) ->
                     FilterChip(
                         selected = ttsState.selectedVoiceGender == key,
@@ -764,7 +883,20 @@ fun FullScreenAudioPlayerOverlay(
                     FilterChip(
                         selected = ttsState.autoNextEnabled,
                         onClick = onToggleAutoNext,
-                        label = { Text("ఆటో-నెక్స్ట్") },
+                        label = { Text("Auto-Next") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BrightGold,
+                            selectedLabelColor = TempleMaroonDark,
+                            labelColor = SoftIvory
+                        )
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = ttsState.tanpuraEnabled,
+                        onClick = onToggleTanpura,
+                        leadingIcon = { Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Tanpura") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrightGold,
                             selectedLabelColor = TempleMaroonDark,
@@ -779,7 +911,7 @@ fun FullScreenAudioPlayerOverlay(
             // Sleep Timer Selector
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.Bedtime, contentDescription = null, tint = BrightGold, modifier = Modifier.size(16.dp))
-                Text("స్లీప్ టైమర్ (నిమిషాలు)", style = MaterialTheme.typography.labelMedium, color = BrightGold)
+                Text("Sleep Timer (min)", style = MaterialTheme.typography.labelMedium, color = BrightGold)
             }
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -789,7 +921,7 @@ fun FullScreenAudioPlayerOverlay(
                     FilterChip(
                         selected = active,
                         onClick = { onSetSleepTimer(mins) },
-                        label = { Text(if (mins == 0) "ఆఫ్" else "${mins} ని.") },
+                        label = { Text(if (mins == 0) "Off" else "${mins}m") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BrightGold,
                             selectedLabelColor = TempleMaroonDark,

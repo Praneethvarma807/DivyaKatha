@@ -6,9 +6,10 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "favorites")
 data class FavoriteEntity(
     @PrimaryKey val itemId: String,
-    val itemType: String, // "story", "song", "wallpaper"
+    val itemType: String, // "story", "episode", "song", "sloka", "wallpaper"
     val titleTelugu: String,
     val subtitleTelugu: String,
+    val parentStoryId: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -38,13 +39,16 @@ data class ReadingProgressEntity(
 @Entity(tableName = "audio_progress")
 data class AudioProgressEntity(
     @PrimaryKey val trackId: String,
-    val itemType: String,
+    val itemType: String, // "story_tts", "story_audio", "music", "story"
     val titleTelugu: String,
     val subtitleTelugu: String,
     val storyId: String?,
     val episodeId: String?,
     val sentenceIndex: Int,
     val totalSentences: Int,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val playbackSpeed: Float = 1.0f,
     val lastPlayedAt: Long = System.currentTimeMillis()
 )
 
@@ -75,6 +79,8 @@ data class DownloadedStoryEntity(
     val titleTelugu: String,
     val categoryTitleTelugu: String,
     val sizeKb: Int,
+    val itemType: String = "story", // "story" or "song"
+    val localFilePath: String? = null,
     val downloadedAt: Long = System.currentTimeMillis()
 )
 
@@ -95,7 +101,8 @@ data class SearchHistoryEntity(
 @Entity(tableName = "user_settings")
 data class UserSettingsEntity(
     @PrimaryKey val id: Int = 1,
-    val displayName: String = "భక్తుడు (అతిథి)",
+    val displayName: String = "భక్తుడు",
+    val selectedLanguageCode: String = "te",
     val fontSizeScale: Float = 1.0f,
     val ttsSpeed: Float = 1.0f,
     val ttsVoiceGender: String = "default", // "default", "female", "male"

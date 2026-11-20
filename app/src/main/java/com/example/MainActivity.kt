@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -27,15 +28,15 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -47,6 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,20 +61,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppRoute
 import com.example.model.BottomNavTab
+import com.example.service.AppStrings
 import com.example.service.DevotionalNotificationHelper
+import com.example.service.LocalAppStrings
 import com.example.ui.components.FullScreenAudioPlayerOverlay
+import com.example.ui.components.FullScreenMusicPlayerOverlay
 import com.example.ui.components.MiniAudioPlayerBar
+import com.example.ui.components.MiniMusicPlayerBar
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AnimatedStoryModeScreen
 import com.example.ui.screens.DailyPoojaScreen
+import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.GlobalSearchScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.JapamalaScreen
 import com.example.ui.screens.KidsBhaktiModeScreen
 import com.example.ui.screens.MusicStudioScreen
 import com.example.ui.screens.PanchangamScreen
-import com.example.ui.screens.ProfileAndLibraryScreen
 import com.example.ui.screens.QuizzesScreen
+import com.example.ui.screens.SettingsAndOfflineScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StoryDetailScreen
 import com.example.ui.screens.StoryLibraryScreen
@@ -81,8 +88,6 @@ import com.example.ui.screens.WallpapersScreen
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.DeepMaroon
 import com.example.ui.theme.DivyaKathaluTheme
-import com.example.ui.theme.SaffronOrange
-import com.example.ui.theme.TempleMaroonDark
 import com.example.viewmodel.DivyaKathaluViewModel
 
 class MainActivity : ComponentActivity() {
@@ -94,13 +99,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: DivyaKathaluViewModel = viewModel()
             val settings by viewModel.userSettings.collectAsStateWithLifecycle()
+            val appStrings by viewModel.appStrings.collectAsStateWithLifecycle()
 
-            DivyaKathaluTheme(darkTheme = settings.darkThemeEnabled) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    DivyaKathaluRootApp(viewModel = viewModel)
+            CompositionLocalProvider(LocalAppStrings provides appStrings) {
+                DivyaKathaluTheme(darkTheme = settings.darkThemeEnabled) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        DivyaKathaluRootApp(viewModel = viewModel)
+                    }
                 }
             }
         }
@@ -110,26 +118,44 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val isSplashVisible by viewModel.isSplashVisible.collectAsStateWithLifecycle()
     val backStack by viewModel.backStack.collectAsStateWithLifecycle()
-    val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
-    val isFullPlayerOpen by viewModel.isFullScreenPlayerOpen.collectAsStateWithLifecycle()
+    val narrationState by viewModel.storyNarrationState.collectAsStateWithLifecycle()
+    val musicState by viewModel.musicState.collectAsStateWithLifecycle()
+    val isFullStoryPlayerOpen by viewModel.isFullScreenStoryPlayerOpen.collectAsStateWithLifecycle()
+    val isFullMusicPlayerOpen by viewModel.isFullScreenMusicPlayerOpen.collectAsStateWithLifecycle()
 
     val currentRoute = backStack.lastOrNull() ?: AppRoute.Home
+
+    val localAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val activeSong = musicState.currentSong
+        if (uri != null && activeSong != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+                // Non-persistable URI still works for the current session
+            }
+            viewModel.attachLocalAudioToSong(activeSong, uri.toString())
+        }
+    }
 
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             DevotionalNotificationHelper.sendDevotionalReminder(
                 context,
-                "దివ్య కథలు — భక్తి స్మరణ",
-                "నేటి శ్రీరామ నామస్మరణ & నిత్య పూజ కోసం శుభ సమయం!"
+                "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
+                "Sri Rama Jayam! Daily devotional stories & chanting await."
             )
-            Toast.makeText(context, "భక్తి నోటిఫికేషన్ సిద్ధంగా ఉంది!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Reminder ready!", Toast.LENGTH_SHORT).show()
         }
     }
 
-    // Top-level back handler when on non-Home bottom tab or full-screen audio player
-    BackHandler(enabled = !isSplashVisible && (isFullPlayerOpen || backStack.size > 1 || currentRoute != AppRoute.Home)) {
+    val anyFullPlayerOpen = isFullMusicPlayerOpen || isFullStoryPlayerOpen
+    BackHandler(enabled = !isSplashVisible && (anyFullPlayerOpen || backStack.size > 1 || currentRoute != AppRoute.Home)) {
         viewModel.navigateBack()
     }
 
@@ -138,20 +164,25 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
         return
     }
 
+    // 5 Main Bottom Tabs: Home, Stories, Songs, Search, Favorites (opens directly to Home — zero authentication)
     val isMainTab = currentRoute is AppRoute.Home ||
         currentRoute is AppRoute.Stories ||
         currentRoute is AppRoute.Songs ||
-        currentRoute is AppRoute.Panchangam ||
-        currentRoute is AppRoute.Profile
+        (currentRoute is AppRoute.Search && backStack.size == 1) ||
+        currentRoute is AppRoute.Favorites
 
     val activeTab = when (currentRoute) {
         is AppRoute.Home -> BottomNavTab.HOME
         is AppRoute.Stories -> BottomNavTab.STORIES
         is AppRoute.Songs -> BottomNavTab.SONGS
-        is AppRoute.Panchangam -> BottomNavTab.PANCHANGAM
-        is AppRoute.Profile -> BottomNavTab.PROFILE
+        is AppRoute.Search -> BottomNavTab.SEARCH
+        is AppRoute.Favorites -> BottomNavTab.FAVORITES
         else -> BottomNavTab.HOME
     }
+
+    val showMusicMiniBar = musicState.currentSong != null && !anyFullPlayerOpen &&
+        (musicState.isPlaying || narrationState.currentTrack == null || !narrationState.isPlaying)
+    val showStoryMiniBar = !showMusicMiniBar && narrationState.currentTrack != null && !anyFullPlayerOpen
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 600.dp
@@ -164,11 +195,12 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                 ) {
                     BottomNavTab.entries.forEach { tab ->
                         val selected = activeTab == tab
+                        val label = navLabelFor(tab, strings)
                         NavigationRailItem(
                             selected = selected,
                             onClick = { viewModel.selectBottomTab(tab) },
-                            icon = { Icon(navIconFor(tab, selected), contentDescription = tab.labelTelugu) },
-                            label = { Text(tab.labelTelugu, style = MaterialTheme.typography.labelSmall) },
+                            icon = { Icon(navIconFor(tab, selected), contentDescription = label) },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.testTag("nav_tab_${tab.routeId}")
                         )
                     }
@@ -181,13 +213,21 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                 bottomBar = {
                     if (isMainTab && !useNavigationRail) {
                         Column {
-                            if (ttsState.currentTrack != null && !isFullPlayerOpen) {
+                            if (showMusicMiniBar) {
+                                MiniMusicPlayerBar(
+                                    musicState = musicState,
+                                    onOpenFullPlayer = { viewModel.openFullScreenMusicPlayer(true) },
+                                    onTogglePlayPause = { viewModel.musicService.togglePlayPause() },
+                                    onNext = { viewModel.musicService.playNext() },
+                                    onDismiss = { viewModel.musicService.dismiss() }
+                                )
+                            } else if (showStoryMiniBar) {
                                 MiniAudioPlayerBar(
-                                    ttsState = ttsState,
-                                    onOpenFullPlayer = { viewModel.openFullScreenPlayer(true) },
-                                    onTogglePlayPause = { viewModel.ttsEngine.togglePlayPause() },
-                                    onNext = { viewModel.ttsEngine.nextSentence() },
-                                    onDismiss = { viewModel.ttsEngine.dismissPlayer() }
+                                    ttsState = narrationState,
+                                    onOpenFullPlayer = { viewModel.openFullScreenStoryPlayer(true) },
+                                    onTogglePlayPause = { viewModel.storyNarrationService.togglePlayPause() },
+                                    onNext = { viewModel.storyNarrationService.nextSentence() },
+                                    onDismiss = { viewModel.storyNarrationService.dismissPlayer() }
                                 )
                             }
                             NavigationBar(
@@ -197,18 +237,19 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                             ) {
                                 BottomNavTab.entries.forEach { tab ->
                                     val selected = activeTab == tab
+                                    val label = navLabelFor(tab, strings)
                                     NavigationBarItem(
                                         selected = selected,
                                         onClick = { viewModel.selectBottomTab(tab) },
                                         icon = {
                                             Icon(
                                                 imageVector = navIconFor(tab, selected),
-                                                contentDescription = tab.labelTelugu
+                                                contentDescription = label
                                             )
                                         },
                                         label = {
                                             Text(
-                                                text = tab.labelTelugu,
+                                                text = label,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 maxLines = 1
                                             )
@@ -242,20 +283,20 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                                     if (granted) {
                                         DevotionalNotificationHelper.sendDevotionalReminder(
                                             context,
-                                            "దివ్య కథలు — నేటి భక్తి సందేశం",
-                                            "శ్రీరామ జయం! నేటి కథ మరియు పంచాంగం సిద్ధంగా ఉన్నాయి."
+                                            "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
+                                            "Sri Rama Jayam! Today's story and panchangam are ready."
                                         )
-                                        Toast.makeText(context, "భక్తి రిమైండర్ పంపబడింది!", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Reminder sent!", Toast.LENGTH_SHORT).show()
                                     } else {
                                         notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     }
                                 } else {
                                     DevotionalNotificationHelper.sendDevotionalReminder(
                                         context,
-                                        "దివ్య కథలు — నేటి భక్తి సందేశం",
-                                        "శ్రీరామ జయం! నేటి కథ మరియు పంచాంగం సిద్ధంగా ఉన్నాయి."
+                                        "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
+                                        "Sri Rama Jayam! Today's story and panchangam are ready."
                                     )
-                                    Toast.makeText(context, "భక్తి రిమైండర్ పంపబడింది!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Reminder sent!", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         )
@@ -271,8 +312,20 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                             onBack = { viewModel.navigateBack() }
                         )
                         is AppRoute.Songs -> MusicStudioScreen(viewModel = viewModel)
-                        is AppRoute.Panchangam -> PanchangamScreen(viewModel = viewModel)
-                        is AppRoute.Profile -> ProfileAndLibraryScreen(viewModel = viewModel)
+                        is AppRoute.Search -> GlobalSearchScreen(
+                            viewModel = viewModel,
+                            showBackButton = backStack.size > 1,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.Favorites -> FavoritesScreen(viewModel = viewModel)
+                        is AppRoute.Settings, is AppRoute.Profile -> SettingsAndOfflineScreen(
+                            viewModel = viewModel,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.Panchangam -> PanchangamScreen(
+                            viewModel = viewModel,
+                            onBack = { viewModel.navigateBack() }
+                        )
                         is AppRoute.Japamala -> JapamalaScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.DailyPooja -> DailyPoojaScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.AiAssistant -> AiAssistantScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
@@ -281,51 +334,90 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         is AppRoute.AnimatedStories -> AnimatedStoryModeScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.Wallpapers -> WallpapersScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.Quizzes -> QuizzesScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
-                        is AppRoute.Search -> GlobalSearchScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                     }
 
-                    // Show Mini Player on secondary screens as well when audio is active
-                    if (!isMainTab && ttsState.currentTrack != null && !isFullPlayerOpen && currentRoute !is AppRoute.AiAssistant) {
-                        MiniAudioPlayerBar(
-                            ttsState = ttsState,
-                            onOpenFullPlayer = { viewModel.openFullScreenPlayer(true) },
-                            onTogglePlayPause = { viewModel.ttsEngine.togglePlayPause() },
-                            onNext = { viewModel.ttsEngine.nextSentence() },
-                            onDismiss = { viewModel.ttsEngine.dismissPlayer() },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 14.dp)
-                        )
+                    // Show Mini Player on secondary screens as well when active
+                    if (!isMainTab && currentRoute !is AppRoute.AiAssistant) {
+                        if (showMusicMiniBar) {
+                            MiniMusicPlayerBar(
+                                musicState = musicState,
+                                onOpenFullPlayer = { viewModel.openFullScreenMusicPlayer(true) },
+                                onTogglePlayPause = { viewModel.musicService.togglePlayPause() },
+                                onNext = { viewModel.musicService.playNext() },
+                                onDismiss = { viewModel.musicService.dismiss() },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 14.dp)
+                            )
+                        } else if (showStoryMiniBar) {
+                            MiniAudioPlayerBar(
+                                ttsState = narrationState,
+                                onOpenFullPlayer = { viewModel.openFullScreenStoryPlayer(true) },
+                                onTogglePlayPause = { viewModel.storyNarrationService.togglePlayPause() },
+                                onNext = { viewModel.storyNarrationService.nextSentence() },
+                                onDismiss = { viewModel.storyNarrationService.dismissPlayer() },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 14.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Full-Screen Premium Audio Player Overlay
+        // Full-Screen Dedicated Music Player Overlay (MediaPlayer — NEVER TTS)
         AnimatedVisibility(
-            visible = isFullPlayerOpen && ttsState.currentTrack != null,
+            visible = isFullMusicPlayerOpen && musicState.currentSong != null,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut()
+        ) {
+            FullScreenMusicPlayerOverlay(
+                musicState = musicState,
+                onClose = { viewModel.openFullScreenMusicPlayer(false) },
+                onTogglePlayPause = { viewModel.musicService.togglePlayPause() },
+                onStop = { viewModel.musicService.stop() },
+                onPrevious = { viewModel.musicService.playPrevious() },
+                onNext = { viewModel.musicService.playNext() },
+                onSeek = { viewModel.musicService.seekTo(it) },
+                onVolumeChange = { viewModel.musicService.setVolume(it) },
+                onToggleShuffle = { viewModel.musicService.toggleShuffle() },
+                onCycleRepeat = { viewModel.musicService.cycleRepeatMode() },
+                onRetry = { viewModel.musicService.retry() },
+                onAttachLocalAudio = { localAudioPicker.launch(arrayOf("audio/*")) }
+            )
+        }
+
+        // Full-Screen Dedicated Story Narration Player Overlay
+        AnimatedVisibility(
+            visible = isFullStoryPlayerOpen && narrationState.currentTrack != null,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut()
         ) {
             FullScreenAudioPlayerOverlay(
-                ttsState = ttsState,
-                onClose = { viewModel.openFullScreenPlayer(false) },
-                onTogglePlayPause = { viewModel.ttsEngine.togglePlayPause() },
-                onStop = { viewModel.ttsEngine.stop() },
-                onPrevious = { viewModel.ttsEngine.previousSentence() },
-                onNext = { viewModel.ttsEngine.nextSentence() },
-                onSeek = { viewModel.ttsEngine.seekToSentence(it) },
-                onSpeedChange = { viewModel.ttsEngine.setPlaybackSpeed(it) },
-                onVoiceGenderChange = { viewModel.ttsEngine.setVoiceGender(it) },
-                onToggleRepeat = { viewModel.ttsEngine.toggleRepeat() },
-                onToggleAutoNext = { viewModel.ttsEngine.toggleAutoNext() },
-                onToggleTanpura = { viewModel.ttsEngine.toggleTanpuraDrone() },
-                onSetSleepTimer = { viewModel.ttsEngine.setSleepTimerMinutes(it) },
+                ttsState = narrationState,
+                onClose = { viewModel.openFullScreenStoryPlayer(false) },
+                onTogglePlayPause = { viewModel.storyNarrationService.togglePlayPause() },
+                onStop = { viewModel.storyNarrationService.stop() },
+                onRestart = { viewModel.storyNarrationService.restart() },
+                onRetry = { viewModel.storyNarrationService.retry() },
+                onPreviousEpisode = { viewModel.playAdjacentStoryEpisode(-1) },
+                onNextEpisode = { viewModel.playAdjacentStoryEpisode(1) },
+                onPrevious = { viewModel.storyNarrationService.previousSentence() },
+                onNext = { viewModel.storyNarrationService.nextSentence() },
+                onSeek = { viewModel.storyNarrationService.seekToSentence(it) },
+                onSeekMs = { viewModel.storyNarrationService.seekToPositionMs(it) },
+                onSpeedChange = { viewModel.storyNarrationService.setPlaybackSpeed(it) },
+                onVoiceGenderChange = { viewModel.storyNarrationService.setVoiceGender(it) },
+                onToggleRepeat = { viewModel.storyNarrationService.toggleRepeat() },
+                onToggleAutoNext = { viewModel.storyNarrationService.toggleAutoNext() },
+                onToggleTanpura = { viewModel.storyNarrationService.toggleTanpuraDrone() },
+                onSetSleepTimer = { viewModel.storyNarrationService.setSleepTimerMinutes(it) },
                 onInstallTeluguVoice = {
                     try {
                         context.startActivity(viewModel.createInstallTeluguVoiceIntent())
                     } catch (_: Exception) {
-                        Toast.makeText(context, "TTS సెట్టింగ్స్ తెరవలేకపోయాము.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Unable to open TTS settings.", Toast.LENGTH_SHORT).show()
                     }
                 }
             )
@@ -338,7 +430,17 @@ private fun navIconFor(tab: BottomNavTab, selected: Boolean): ImageVector {
         BottomNavTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
         BottomNavTab.STORIES -> if (selected) Icons.Filled.AutoStories else Icons.Outlined.AutoStories
         BottomNavTab.SONGS -> if (selected) Icons.Filled.MusicNote else Icons.Outlined.MusicNote
-        BottomNavTab.PANCHANGAM -> if (selected) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth
-        BottomNavTab.PROFILE -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+        BottomNavTab.SEARCH -> if (selected) Icons.Filled.Search else Icons.Outlined.Search
+        BottomNavTab.FAVORITES -> if (selected) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
+    }
+}
+
+private fun navLabelFor(tab: BottomNavTab, strings: AppStrings): String {
+    return when (tab) {
+        BottomNavTab.HOME -> strings.navHome
+        BottomNavTab.STORIES -> strings.navStories
+        BottomNavTab.SONGS -> strings.navSongs
+        BottomNavTab.SEARCH -> strings.navSearch
+        BottomNavTab.FAVORITES -> strings.navFavorites
     }
 }

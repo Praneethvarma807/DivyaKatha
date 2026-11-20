@@ -31,8 +31,12 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
@@ -56,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -65,6 +70,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.AppLanguage
+import com.example.model.AppRoute
+import com.example.service.LocalAppStrings
 import com.example.ui.components.DevotionalTopBar
 import com.example.ui.components.TeluguVoiceMissingBanner
 import com.example.ui.components.TempleCard
@@ -88,12 +96,15 @@ fun StoryDetailScreen(
 
     val context = LocalContext.current
     val devotional = LocalDevotionalColors.current
+    val strings = LocalAppStrings.current
+    val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
+
     val story = remember(storyId) { viewModel.repository.getStoryById(storyId) }
     if (story == null) {
         Column(modifier = Modifier.fillMaxSize()) {
-            DevotionalTopBar(titleTelugu = "కథ", onBack = onBack)
+            DevotionalTopBar(titleTelugu = strings.navStories, onBack = onBack)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("కథ అందుబాటులో లేదు.")
+                Text(strings.noSearchResultsMessage)
             }
         }
         return
@@ -102,8 +113,12 @@ fun StoryDetailScreen(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val downloads by viewModel.downloadedStories.collectAsStateWithLifecycle()
-    val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
+    val narrationState by viewModel.storyNarrationState.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
+
+    val recommendations = remember(story.id) {
+        viewModel.repository.getRecommendationsForStory(story)
+    }
 
     val resolvedInitialChapter = remember(story, initialChapterId, initialEpisodeId) {
         when {
@@ -129,15 +144,30 @@ fun StoryDetailScreen(
     val currentFlatIndex = flatEpisodes.indexOfFirst { it.second.id == selectedEpisode.id }.coerceAtLeast(0)
     val progressPct = (currentFlatIndex + 1).toFloat() / flatEpisodes.size.coerceAtLeast(1)
 
+    // Language availability handling (never silently hide unavailable translations)
+    val useEnglishText = selectedLanguage == AppLanguage.ENGLISH && selectedEpisode.paragraphsEnglish.isNotEmpty()
+    val isLanguageContentAvailable = when (selectedLanguage) {
+        AppLanguage.TELUGU -> true
+        AppLanguage.ENGLISH -> selectedEpisode.paragraphsEnglish.isNotEmpty()
+        else -> story.availableLanguages.contains(selectedLanguage)
+    }
+    val displayedStoryTitle = if (useEnglishText && story.titleEnglish.isNotBlank()) story.titleEnglish else story.titleTelugu
+    val displayedStoryIntro = if (useEnglishText && story.introEnglish.isNotBlank()) story.introEnglish else story.introTelugu
+    val displayedEpisodeTitle = if (useEnglishText && selectedEpisode.titleEnglish.isNotBlank()) selectedEpisode.titleEnglish else selectedEpisode.titleTelugu
+    val displayedParagraphs = if (useEnglishText) selectedEpisode.paragraphsEnglish else selectedEpisode.paragraphsTelugu
+    val displayedMoral = if (useEnglishText && selectedEpisode.moralEnglish.isNotBlank()) selectedEpisode.moralEnglish else selectedEpisode.moralTelugu
+
     LaunchedEffect(story.id, selectedChapter.id, selectedEpisode.id) {
         viewModel.markEpisodeRead(story, selectedChapter.id, selectedEpisode)
     }
 
-    val isFav = favorites.any { it.itemId == story.id }
+    val isStoryFav = favorites.any { it.itemId == story.id }
+    val episodeFavId = "ep_${story.id}_${selectedEpisode.id}"
+    val isEpisodeFav = favorites.any { it.itemId == episodeFavId }
     val isBookmarked = bookmarks.any { it.id == "${story.id}:${selectedEpisode.id}" }
     val isDownloaded = downloads.any { it.storyId == story.id }
-    val isThisEpisodePlaying = ttsState.currentTrack?.episodeId == selectedEpisode.id && ttsState.isPlaying
-    val isThisEpisodeLoaded = ttsState.currentTrack?.episodeId == selectedEpisode.id
+    val isThisEpisodeLoaded = narrationState.currentTrack?.episodeId == selectedEpisode.id
+    val isThisEpisodePlaying = isThisEpisodeLoaded && narrationState.isPlaying
 
     Column(
         modifier = Modifier
@@ -145,18 +175,20 @@ fun StoryDetailScreen(
             .testTag("story_detail_screen")
     ) {
         DevotionalTopBar(
-            titleTelugu = story.titleTelugu,
+            titleTelugu = displayedStoryTitle,
             subtitleTelugu = selectedChapter.titleTelugu,
             onBack = onBack,
             actions = {
                 IconButton(
                     onClick = { viewModel.toggleFavorite(story.id, "story", story.titleTelugu, story.subtitleTelugu) },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("story_favorite_button")
                 ) {
                     Icon(
-                        imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "ఇష్టమైనవి",
-                        tint = if (isFav) BrightGold else SoftIvory
+                        imageVector = if (isStoryFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = strings.addToFavoritesLabel,
+                        tint = if (isStoryFav) BrightGold else SoftIvory
                     )
                 }
                 IconButton(
@@ -165,7 +197,7 @@ fun StoryDetailScreen(
                 ) {
                     Icon(
                         imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                        contentDescription = "బుక్‌మార్క్",
+                        contentDescription = strings.bookmarksTab,
                         tint = if (isBookmarked) BrightGold else SoftIvory
                     )
                 }
@@ -182,32 +214,119 @@ fun StoryDetailScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Story Hero & Intro
+            // Story Hero, Deity & Source Metadata
             item {
                 TempleCard(contentPadding = PaddingValues(0.dp)) {
                     Image(
                         painter = painterResource(story.imageRes),
-                        contentDescription = story.titleTelugu,
+                        contentDescription = displayedStoryTitle,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(175.dp)
                     )
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(story.titleTelugu, style = MaterialTheme.typography.headlineSmall)
-                        Text(story.introTelugu, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(displayedStoryTitle, style = MaterialTheme.typography.headlineSmall)
+                        if (story.deityDisplayTelugu.isNotBlank() || story.sourceReference.isNotBlank()) {
+                            Text(
+                                text = listOf(story.deityDisplayTelugu, story.sourceReference)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SaffronOrange
+                            )
+                        }
+                        Text(displayedStoryIntro, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
 
-            // Missing Telugu TTS notice if applicable
-            if (!ttsState.isTeluguVoiceAvailable && ttsState.voiceStatusMessageTelugu.isNotBlank()) {
+            // Explicit Language Unavailability Banner with 1-tap Switch
+            if (!isLanguageContentAvailable) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = devotional.cardHighlight,
+                        border = BorderStroke(1.dp, SaffronOrange),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("language_unavailable_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Language, contentDescription = null, tint = SaffronOrange)
+                                Text(
+                                    text = strings.contentNotAvailableInLanguageTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TempleMaroonDark,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = strings.contentNotAvailableInLanguageBody,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TempleMaroonDark
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { viewModel.selectLanguage(AppLanguage.TELUGU) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
+                                ) {
+                                    Text(strings.switchToTeluguButton)
+                                }
+                                if (selectedEpisode.paragraphsEnglish.isNotEmpty() && selectedLanguage != AppLanguage.ENGLISH) {
+                                    OutlinedButton(onClick = { viewModel.selectLanguage(AppLanguage.ENGLISH) }) {
+                                        Text("English")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Story Audio Playback Error Banner with Retry
+            if (isThisEpisodeLoaded && narrationState.errorMessage != null) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFFFFF3E0),
+                        border = BorderStroke(1.dp, SaffronOrange),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(strings.storyPlaybackErrorTitle, style = MaterialTheme.typography.titleSmall, color = TempleMaroonDark, fontWeight = FontWeight.Bold)
+                            Text(narrationState.errorMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = TempleMaroonDark)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { viewModel.storyNarrationService.retry() }) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(strings.retryLabel)
+                                }
+                                if (!narrationState.isLanguageVoiceAvailable) {
+                                    OutlinedButton(onClick = {
+                                        try {
+                                            context.startActivity(viewModel.createInstallTeluguVoiceIntent())
+                                        } catch (_: Exception) {
+                                        }
+                                    }) {
+                                        Text(strings.voiceInstallAction)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (!narrationState.isLanguageVoiceAvailable && narrationState.voiceStatusMessage.isNotBlank()) {
                 item {
                     TeluguVoiceMissingBanner(
-                        messageTelugu = ttsState.voiceStatusMessageTelugu,
+                        messageTelugu = narrationState.voiceStatusMessage,
                         onInstallClick = {
                             try {
                                 context.startActivity(viewModel.createInstallTeluguVoiceIntent())
@@ -218,7 +337,7 @@ fun StoryDetailScreen(
                 }
             }
 
-            // Action Controls Bar: Play Audio, Text Size, Download, Share
+            // Action Controls Bar: Play Story Narration, Text Size, Download, Share
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -227,10 +346,10 @@ fun StoryDetailScreen(
                 ) {
                     Button(
                         onClick = {
-                            if (isThisEpisodeLoaded) {
-                                viewModel.ttsEngine.togglePlayPause()
+                            if (isThisEpisodeLoaded && narrationState.errorMessage == null) {
+                                viewModel.storyNarrationService.togglePlayPause()
                             } else {
-                                viewModel.playStoryEpisode(story, selectedEpisode, 0)
+                                viewModel.playStoryEpisode(story, selectedEpisode, 0, 0L, selectedLanguage)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
@@ -241,7 +360,11 @@ fun StoryDetailScreen(
                     ) {
                         Icon(if (isThisEpisodePlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isThisEpisodePlaying) "నిలిపివేయి" else "తెలుగులో వినండి")
+                        Text(
+                            text = if (isThisEpisodePlaying) strings.pauseLabel else strings.listenStoryButton,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     Surface(
@@ -256,7 +379,7 @@ fun StoryDetailScreen(
                                 },
                                 modifier = Modifier.size(44.dp)
                             ) {
-                                Icon(Icons.Default.TextDecrease, contentDescription = "అక్షర పరిమాణం తగ్గించు")
+                                Icon(Icons.Default.TextDecrease, contentDescription = "Decrease font")
                             }
                             IconButton(
                                 onClick = {
@@ -264,7 +387,7 @@ fun StoryDetailScreen(
                                 },
                                 modifier = Modifier.size(44.dp)
                             ) {
-                                Icon(Icons.Default.TextIncrease, contentDescription = "అక్షర పరిమాణం పెంచు")
+                                Icon(Icons.Default.TextIncrease, contentDescription = "Increase font")
                             }
                         }
                     }
@@ -275,31 +398,31 @@ fun StoryDetailScreen(
                     ) {
                         Icon(
                             imageVector = if (isDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
-                            contentDescription = "ఆఫ్‌లైన్ సేవ్",
+                            contentDescription = strings.offlineLibraryTab,
                             tint = if (isDownloaded) SaffronOrange else MaterialTheme.colorScheme.onBackground
                         )
                     }
 
                     IconButton(
                         onClick = {
-                            val shareText = "${story.titleTelugu}\n${selectedEpisode.titleTelugu}\n\n${selectedEpisode.paragraphsTelugu.firstOrNull().orEmpty()}\n\nనీతి: ${selectedEpisode.moralTelugu}\n— దివ్య కథలు"
+                            val shareText = "$displayedStoryTitle\n$displayedEpisodeTitle\n\n${displayedParagraphs.firstOrNull().orEmpty()}\n\n$displayedMoral\n— ${strings.appTitle}"
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, shareText)
                             }
-                            context.startActivity(Intent.createChooser(intent, "కథ పంచండి"))
+                            context.startActivity(Intent.createChooser(intent, strings.shareLabel))
                         },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "పంచండి")
+                        Icon(Icons.Default.Share, contentDescription = strings.shareLabel)
                     }
                 }
             }
 
-            // Chapter Selector (Kandas / Skandhas / Parts)
+            // Chapter Selector
             if (story.chapters.size > 1) {
                 item {
-                    Text("కాండలు / భాగాలు (${story.chapters.size})", style = MaterialTheme.typography.titleMedium)
+                    Text("${strings.chaptersLabel} (${story.chapters.size})", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(story.chapters, key = { it.id }) { chapter ->
@@ -320,10 +443,10 @@ fun StoryDetailScreen(
                 }
             }
 
-            // Episode Selector within Selected Chapter
+            // Episode Selector
             if (selectedChapter.episodes.size > 1) {
                 item {
-                    Text("${selectedChapter.titleTelugu} — అధ్యాయాలు (${selectedChapter.episodes.size})", style = MaterialTheme.typography.titleSmall, color = SaffronOrange)
+                    Text("${selectedChapter.titleTelugu} — ${strings.episodesLabel} (${selectedChapter.episodes.size})", style = MaterialTheme.typography.titleSmall, color = SaffronOrange)
                     Spacer(Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(selectedChapter.episodes, key = { it.id }) { ep ->
@@ -350,14 +473,41 @@ fun StoryDetailScreen(
             // Active Episode Story Reader Card
             item {
                 TempleCard {
-                    Text(
-                        text = selectedEpisode.titleTelugu,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = displayedEpisodeTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = {
+                                viewModel.toggleFavorite(
+                                    itemId = episodeFavId,
+                                    itemType = "episode",
+                                    titleTelugu = selectedEpisode.titleTelugu,
+                                    subtitleTelugu = story.titleTelugu,
+                                    parentStoryId = story.id
+                                )
+                            },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("episode_favorite_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isEpisodeFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = strings.addToFavoritesLabel,
+                                tint = if (isEpisodeFav) SaffronOrange else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "${selectedEpisode.summaryTelugu} • సుమారు ${selectedEpisode.estimatedMinutes} నిమిషాలు",
+                        text = "${selectedEpisode.summaryTelugu} • ~${selectedEpisode.estimatedMinutes} min",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -366,18 +516,17 @@ fun StoryDetailScreen(
                     val scaledFontSize = (16.5f * settings.fontSizeScale).sp
                     val scaledLineHeight = (28f * settings.fontSizeScale).sp
 
-                    selectedEpisode.paragraphsTelugu.forEachIndexed { idx, paragraph ->
-                        // Sentence index 0 in TTS track is Title, so paragraph idx corresponds to idx + 1
-                        val isHighlighted = isThisEpisodeLoaded && ttsState.currentSentenceIndex == idx + 1
+                    displayedParagraphs.forEachIndexed { idx, paragraph ->
+                        val isHighlighted = isThisEpisodeLoaded && narrationState.currentSentenceIndex == idx + 1
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (isHighlighted) devotional.cardHighlight else androidx.compose.ui.graphics.Color.Transparent
+                                    if (isHighlighted) devotional.cardHighlight else Color.Transparent
                                 )
                                 .clickable {
-                                    viewModel.playStoryEpisode(story, selectedEpisode, startSentenceIndex = idx + 1)
+                                    viewModel.playStoryEpisode(story, selectedEpisode, startSentenceIndex = idx + 1, startPositionMs = 0L, narrationLanguage = selectedLanguage)
                                 }
                                 .padding(horizontal = if (isHighlighted) 10.dp else 0.dp, vertical = 6.dp)
                         ) {
@@ -401,9 +550,9 @@ fun StoryDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text("కథా సందేశం / నీతి", style = MaterialTheme.typography.labelLarge, color = TempleMaroonDark, fontWeight = FontWeight.Bold)
+                            Text(strings.moralTitle, style = MaterialTheme.typography.labelLarge, color = TempleMaroonDark, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
-                            Text(selectedEpisode.moralTelugu, style = MaterialTheme.typography.bodyMedium, color = TempleMaroonDark)
+                            Text(displayedMoral, style = MaterialTheme.typography.bodyMedium, color = TempleMaroonDark)
                         }
                     }
                 }
@@ -428,7 +577,7 @@ fun StoryDetailScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("మునుపటి కథ")
+                        Text(strings.previousStoryButton, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Button(
                         onClick = {
@@ -442,9 +591,109 @@ fun StoryDetailScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("తదుపరి కథ")
+                        Text(strings.nextStoryButton, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            // Related Content Recommendations (Deity & Metadata Matched)
+            if (recommendations.relatedStories.isNotEmpty() || recommendations.relatedSongs.isNotEmpty() || recommendations.relatedMantras.isNotEmpty()) {
+                item {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.testTag("related_recommendations_section")
+                    ) {
+                        Text(strings.relatedRecommendationsTitle, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+
+                        if (recommendations.relatedStories.isNotEmpty()) {
+                            Text(strings.relatedStoriesLabel, style = MaterialTheme.typography.titleSmall, color = SaffronOrange)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(recommendations.relatedStories, key = { it.id }) { relStory ->
+                                    TempleCard(
+                                        modifier = Modifier.width(205.dp),
+                                        onClick = { viewModel.navigateTo(AppRoute.StoryDetail(relStory.id)) },
+                                        contentPadding = PaddingValues(12.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(relStory.imageRes),
+                                            contentDescription = relStory.titleTelugu,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(88.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(relStory.titleTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(relStory.subtitleTelugu, style = MaterialTheme.typography.labelSmall, color = SaffronOrange, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (recommendations.relatedSongs.isNotEmpty()) {
+                            Text(strings.relatedSongsLabel, style = MaterialTheme.typography.titleSmall, color = SaffronOrange)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(recommendations.relatedSongs, key = { it.id }) { relSong ->
+                                    TempleCard(
+                                        modifier = Modifier.width(210.dp),
+                                        onClick = {
+                                            viewModel.playDevotionalSong(relSong)
+                                            viewModel.openFullScreenMusicPlayer(true)
+                                        },
+                                        contentPadding = PaddingValues(12.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = SaffronOrange)
+                                            Spacer(Modifier.width(8.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(relSong.titleTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(relSong.artistOrComposerTelugu, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (recommendations.relatedMantras.isNotEmpty()) {
+                            Text(strings.relatedSlokasLabel, style = MaterialTheme.typography.titleSmall, color = SaffronOrange)
+                            recommendations.relatedMantras.forEach { mantra ->
+                                val isSlokaFav = favorites.any { it.itemId == mantra.id }
+                                TempleCard(
+                                    onClick = { viewModel.navigateTo(AppRoute.Japamala) },
+                                    contentPadding = PaddingValues(12.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.SelfImprovement, contentDescription = null, tint = DeepMaroon)
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(mantra.nameTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(mantra.mantraTextTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.toggleFavorite(
+                                                    itemId = mantra.id,
+                                                    itemType = "sloka",
+                                                    titleTelugu = mantra.nameTelugu,
+                                                    subtitleTelugu = mantra.mantraTextTelugu
+                                                )
+                                            },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isSlokaFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                contentDescription = strings.addToFavoritesLabel,
+                                                tint = if (isSlokaFav) SaffronOrange else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

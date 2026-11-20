@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -20,20 +23,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
@@ -44,6 +54,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -58,55 +69,96 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.PlaylistEntity
 import com.example.model.DevotionalSong
 import com.example.model.SongCategory
+import com.example.service.LocalAppStrings
+import com.example.service.MultilingualSearchService
+import com.example.service.MusicRepeatMode
 import com.example.ui.components.TempleCard
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.DeepMaroon
 import com.example.ui.theme.LocalDevotionalColors
 import com.example.ui.theme.SaffronOrange
 import com.example.ui.theme.SoftIvory
-import com.example.ui.theme.TempleGold
 import com.example.ui.theme.TempleMaroonDark
 import com.example.viewmodel.DivyaKathaluViewModel
 
+/**
+ * Dedicated Devotional Music Player & Playlists Screen.
+ * Uses strictly MusicPlaybackService (Android MediaPlayer for real MP3/AAC/OGG audio).
+ * NEVER invokes TextToSpeech or reads song lyrics aloud automatically.
+ */
 @Composable
 fun MusicStudioScreen(
     viewModel: DivyaKathaluViewModel,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val devotional = LocalDevotionalColors.current
-    val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
+    val strings = LocalAppStrings.current
+    val musicState by viewModel.musicState.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
-    val shuffleEnabled by viewModel.musicShuffleEnabled.collectAsStateWithLifecycle()
 
     var selectedCategory by remember { mutableStateOf(SongCategory.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var expandedSongId by remember { mutableStateOf<String?>(null) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
+    var playlistToRename by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+    var playlistToManageId by remember { mutableStateOf<Long?>(null) }
     var songToAddToPlaylist by remember { mutableStateOf<DevotionalSong?>(null) }
     var showOnlyFavorites by remember { mutableStateOf(false) }
+    var songAwaitingLocalAudio by remember { mutableStateOf<DevotionalSong?>(null) }
+
+    val localAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val targetSong = songAwaitingLocalAudio
+        if (uri != null && targetSong != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+                // Non-persistable URI can still be played for the active session
+            }
+            viewModel.attachLocalAudioToSong(targetSong, uri.toString())
+            viewModel.openFullScreenMusicPlayer(true)
+        }
+        songAwaitingLocalAudio = null
+    }
 
     val filteredSongs = remember(selectedCategory, searchQuery, showOnlyFavorites, favorites) {
-        viewModel.repository.songs.filter { song ->
+        val baseSongs = if (searchQuery.isBlank()) {
+            viewModel.repository.songs
+        } else {
+            MultilingualSearchService.search(
+                rawQuery = searchQuery,
+                stories = emptyList(),
+                songs = viewModel.repository.songs,
+                mantras = emptyList(),
+                temples = emptyList(),
+                festivals = emptyList()
+            ).songs
+        }
+        baseSongs.filter { song ->
             val catOk = selectedCategory == SongCategory.ALL || song.category == selectedCategory
             val favOk = !showOnlyFavorites || favorites.any { it.itemId == song.id }
-            val q = searchQuery.trim().lowercase()
-            val queryOk = q.isEmpty() ||
-                song.titleTelugu.lowercase().contains(q) ||
-                song.artistOrComposerTelugu.lowercase().contains(q) ||
-                song.searchKeywords.any { it.lowercase().contains(q) }
-            catOk && favOk && queryOk
+            catOk && favOk
         }
     }
+
+    val managedPlaylist = playlists.find { it.id == playlistToManageId }
 
     Column(
         modifier = modifier
@@ -128,22 +180,22 @@ fun MusicStudioScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("భక్తి సంగీత మందిరం", style = MaterialTheme.typography.headlineMedium, color = BrightGold)
-                        Text("అన్నమయ్య • త్యాగరాజ • సుప్రభాతం • భజనలు", style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
+                        Text(strings.musicStudioTitle, style = MaterialTheme.typography.headlineMedium, color = BrightGold)
+                        Text(strings.musicStudioSubtitle, style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
                     }
                     Row {
-                        IconButton(onClick = { viewModel.toggleMusicShuffle() }, modifier = Modifier.size(44.dp)) {
+                        IconButton(onClick = { viewModel.musicService.toggleShuffle() }, modifier = Modifier.size(44.dp)) {
                             Icon(
                                 Icons.Default.Shuffle,
-                                contentDescription = "షఫుల్",
-                                tint = if (shuffleEnabled) BrightGold else SoftIvory.copy(alpha = 0.55f)
+                                contentDescription = strings.shuffleLabel,
+                                tint = if (musicState.shuffleEnabled) BrightGold else SoftIvory.copy(alpha = 0.55f)
                             )
                         }
-                        IconButton(onClick = { viewModel.ttsEngine.toggleRepeat() }, modifier = Modifier.size(44.dp)) {
+                        IconButton(onClick = { viewModel.musicService.cycleRepeatMode() }, modifier = Modifier.size(44.dp)) {
                             Icon(
-                                Icons.Default.Repeat,
-                                contentDescription = "పునరావృతం",
-                                tint = if (ttsState.repeatEnabled) BrightGold else SoftIvory.copy(alpha = 0.55f)
+                                imageVector = if (musicState.repeatMode == MusicRepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                                contentDescription = strings.repeatLabel,
+                                tint = if (musicState.repeatMode != MusicRepeatMode.OFF) BrightGold else SoftIvory.copy(alpha = 0.55f)
                             )
                         }
                         IconButton(
@@ -152,16 +204,16 @@ fun MusicStudioScreen(
                                 .size(44.dp)
                                 .testTag("create_playlist_button")
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "ప్లేలిస్ట్ సృష్టించు", tint = BrightGold)
+                            Icon(Icons.Default.Add, contentDescription = strings.createPlaylistTitle, tint = BrightGold)
                         }
                     }
                 }
 
-                // Inline Search
+                // Multilingual Song Search
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("కీర్తన లేదా భజన వెతకండి...", color = SoftIvory.copy(alpha = 0.7f)) },
+                    placeholder = { Text(strings.musicSearchPlaceholder, color = SoftIvory.copy(alpha = 0.7f)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = BrightGold) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -186,7 +238,7 @@ fun MusicStudioScreen(
                 FilterChip(
                     selected = showOnlyFavorites,
                     onClick = { showOnlyFavorites = !showOnlyFavorites },
-                    label = { Text("ఇష్టమైనవి") },
+                    label = { Text(strings.favoritesTitle) },
                     leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = SaffronOrange, selectedLabelColor = SoftIvory)
                 )
@@ -203,16 +255,18 @@ fun MusicStudioScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 115.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Public domain & Tanpura info note
+            // Honest Real-Audio Notice (Zero TTS for Songs)
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = devotional.cardHighlight,
                     border = BorderStroke(1.dp, devotional.goldBorder),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("music_real_audio_notice")
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
@@ -221,7 +275,7 @@ fun MusicStudioScreen(
                     ) {
                         Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "పబ్లిక్ డొమైన్ సాంప్రదాయ కీర్తనలు & తంబూర నాదంతో తెలుగు ఆడియో శ్రవణం.",
+                            text = strings.musicNoTtsNotice,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -229,23 +283,33 @@ fun MusicStudioScreen(
                 }
             }
 
-            // User Playlists Row
-            if (playlists.isNotEmpty()) {
-                item {
-                    Text("మీ ప్లేలిస్ట్‌లు", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
+            // User Playlists Section (Full CRUD: Create, Rename, Reorder, Delete, Play)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${strings.myPlaylistsTitle} (${playlists.size})", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { showCreatePlaylistDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(strings.createLabel)
+                    }
+                }
+                if (playlists.isEmpty()) {
+                    TempleCard(contentPadding = PaddingValues(12.dp)) {
+                        Text(strings.emptyPlaylistsMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(playlists, key = { it.id }) { pl ->
                             val songIds = pl.songIdsCsv.split(",").filter { it.isNotBlank() }
                             TempleCard(
-                                modifier = Modifier.width(190.dp),
-                                onClick = {
-                                    val firstSong = songIds.firstOrNull()?.let { viewModel.repository.getSongById(it) }
-                                    if (firstSong != null) {
-                                        viewModel.playDevotionalSong(firstSong)
-                                        viewModel.openFullScreenPlayer(true)
-                                    }
-                                },
+                                modifier = Modifier
+                                    .width(230.dp)
+                                    .testTag("playlist_card_${pl.id}"),
+                                onClick = { playlistToManageId = pl.id },
                                 contentPadding = PaddingValues(12.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -253,10 +317,39 @@ fun MusicStudioScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(pl.nameTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${songIds.size} పాటలు", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${songIds.size} ${strings.filterSongs}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            playlistToRename = pl
+                                            renameInput = pl.nameTelugu
+                                        },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(Icons.Default.Edit, contentDescription = strings.renameLabel, modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(onClick = { viewModel.deletePlaylist(pl.id) }, modifier = Modifier.size(36.dp)) {
-                                        Icon(Icons.Default.Delete, contentDescription = "తొలగించు", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Delete, contentDescription = strings.deleteLabel, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Button(
+                                        onClick = { viewModel.playPlaylist(pl, shuffle = false) },
+                                        enabled = songIds.isNotEmpty(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(strings.playLabel, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { playlistToManageId = pl.id },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("${songIds.size}", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -267,10 +360,11 @@ fun MusicStudioScreen(
 
             // Songs List
             items(filteredSongs, key = { it.id }) { song ->
-                val isCurrent = ttsState.currentTrack?.id == "song_${song.id}"
-                val isPlaying = isCurrent && ttsState.isPlaying
+                val isCurrent = musicState.currentSong?.id == song.id
+                val isPlaying = isCurrent && musicState.isPlaying
                 val isFav = favorites.any { it.itemId == song.id }
                 val expanded = expandedSongId == song.id
+                val hasAudio = viewModel.musicService.hasPlayableAudio(song)
 
                 TempleCard(
                     modifier = Modifier
@@ -291,21 +385,43 @@ fun MusicStudioScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(song.titleTelugu, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(song.artistOrComposerTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${song.category.titleTelugu} • ${song.durationLabel}", style = MaterialTheme.typography.labelSmall, color = SaffronOrange)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${song.category.titleTelugu} • ${song.durationLabel}", style = MaterialTheme.typography.labelSmall, color = SaffronOrange)
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (hasAudio) DeepMaroon.copy(alpha = 0.12f) else SaffronOrange.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = if (hasAudio) "MP3/AAC" else strings.audioNotAvailableTitle.substringBefore(" ("),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (hasAudio) DeepMaroon else SaffronOrange,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
                         IconButton(
                             onClick = {
-                                if (isCurrent) {
-                                    viewModel.ttsEngine.togglePlayPause()
+                                if (isCurrent && !musicState.isAudioUnavailable) {
+                                    viewModel.musicService.togglePlayPause()
                                 } else {
-                                    viewModel.playDevotionalSong(song)
+                                    viewModel.playDevotionalSong(song, filteredSongs)
+                                    viewModel.openFullScreenMusicPlayer(true)
                                 }
                             },
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("song_play_button_${song.id}")
                         ) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (isPlaying) "నిలిపివేయి" else "ప్లే చేయి",
+                                imageVector = when {
+                                    isPlaying -> Icons.Default.Pause
+                                    !hasAudio -> Icons.Default.MusicOff
+                                    else -> Icons.Default.PlayArrow
+                                },
+                                contentDescription = if (isPlaying) strings.pauseLabel else strings.playLabel,
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -318,14 +434,14 @@ fun MusicStudioScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = { viewModel.toggleFavorite(song.id, "song", song.titleTelugu, song.artistOrComposerTelugu) },
                                 modifier = Modifier.size(44.dp)
                             ) {
                                 Icon(
                                     if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = "ఇష్టమైనది",
+                                    contentDescription = strings.addToFavoritesLabel,
                                     tint = if (isFav) SaffronOrange else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -333,15 +449,25 @@ fun MusicStudioScreen(
                                 onClick = { songToAddToPlaylist = song },
                                 modifier = Modifier.size(44.dp)
                             ) {
-                                Icon(Icons.Default.PlaylistAdd, contentDescription = "ప్లేలిస్ట్‌లో చేర్చు")
+                                Icon(Icons.Default.PlaylistAdd, contentDescription = strings.addToPlaylistTitle)
+                            }
+                            IconButton(
+                                onClick = {
+                                    songAwaitingLocalAudio = song
+                                    localAudioPicker.launch(arrayOf("audio/*"))
+                                },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(Icons.Default.AudioFile, contentDescription = strings.attachLocalAudioButton, tint = DeepMaroon)
                             }
                         }
                         TextButton(onClick = { expandedSongId = if (expanded) null else song.id }) {
-                            Text(if (expanded) "సాహిత్యం దాచు" else "సాహిత్యం చూడండి")
+                            Text(if (expanded) strings.hideLyricsLabel else strings.viewLyricsLabel)
                             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
                         }
                     }
 
+                    // Separate Optional Lyrics Viewer (never spoken by TTS)
                     AnimatedVisibility(visible = expanded) {
                         Column(
                             modifier = Modifier
@@ -354,20 +480,34 @@ fun MusicStudioScreen(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "భావం: ${song.meaningTelugu}",
+                                text = song.meaningTelugu,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Button(
-                                onClick = {
-                                    viewModel.playDevotionalSong(song)
-                                    viewModel.openFullScreenPlayer(true)
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("ఫుల్ ప్లేయర్‌లో వినండి")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        viewModel.playDevotionalSong(song, filteredSongs)
+                                        viewModel.openFullScreenMusicPlayer(true)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.musicPlayerTitle)
+                                }
+                                if (!hasAudio) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            songAwaitingLocalAudio = song
+                                            localAudioPicker.launch(arrayOf("audio/*"))
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("MP3/AAC")
+                                    }
+                                }
                             }
                         }
                     }
@@ -376,15 +516,16 @@ fun MusicStudioScreen(
         }
     }
 
+    // Create Playlist Dialog
     if (showCreatePlaylistDialog) {
         AlertDialog(
             onDismissRequest = { showCreatePlaylistDialog = false },
-            title = { Text("కొత్త ప్లేలిస్ట్ సృష్టించండి") },
+            title = { Text(strings.createPlaylistTitle) },
             text = {
                 OutlinedTextField(
                     value = newPlaylistName,
                     onValueChange = { newPlaylistName = it },
-                    label = { Text("ప్లేలిస్ట్ పేరు (ఉదా: ఉదయకాల భజనలు)") },
+                    label = { Text(strings.playlistNameHint) },
                     singleLine = true
                 )
             },
@@ -397,31 +538,163 @@ fun MusicStudioScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
                 ) {
-                    Text("సృష్టించు")
+                    Text(strings.createLabel)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCreatePlaylistDialog = false }) { Text("రద్దు") }
+                TextButton(onClick = { showCreatePlaylistDialog = false }) { Text(strings.cancelLabel) }
             }
         )
     }
 
+    // Rename Playlist Dialog
+    playlistToRename?.let { target ->
+        AlertDialog(
+            onDismissRequest = { playlistToRename = null },
+            title = { Text(strings.renamePlaylistTitle) },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    label = { Text(strings.playlistNameHint) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.renamePlaylist(target, renameInput)
+                        playlistToRename = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
+                ) {
+                    Text(strings.saveLabel)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { playlistToRename = null }) { Text(strings.cancelLabel) }
+            }
+        )
+    }
+
+    // Manage Playlist Dialog (Reorder Songs Up/Down, Remove Song, Play, Shuffle)
+    managedPlaylist?.let { pl ->
+        val plSongs = pl.songIdsCsv.split(",").filter { it.isNotBlank() }.mapNotNull { viewModel.repository.getSongById(it) }
+        AlertDialog(
+            onDismissRequest = { playlistToManageId = null },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text(pl.nameTelugu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        playlistToRename = pl
+                        renameInput = pl.nameTelugu
+                    }) {
+                        Icon(Icons.Default.Edit, contentDescription = strings.renameLabel)
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (plSongs.isEmpty()) {
+                        Text(strings.emptyPlaylistsMessage, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    viewModel.playPlaylist(pl, shuffle = false)
+                                    playlistToManageId = null
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.playLabel)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.playPlaylist(pl, shuffle = true)
+                                    playlistToManageId = null
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.shuffleLabel)
+                            }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.height(240.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            itemsIndexed(plSongs, key = { idx, s -> "${s.id}_$idx" }) { index, song ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}. ${song.titleTelugu}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = { viewModel.reorderSongInPlaylist(pl, index, index - 1) },
+                                            enabled = index > 0,
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(Icons.Default.ArrowUpward, contentDescription = strings.moveUpLabel, modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.reorderSongInPlaylist(pl, index, index + 1) },
+                                            enabled = index < plSongs.lastIndex,
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(Icons.Default.ArrowDownward, contentDescription = strings.moveDownLabel, modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.removeSongFromPlaylist(pl, song.id) },
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = strings.removeFromPlaylistLabel, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { playlistToManageId = null }) { Text(strings.closeLabel) }
+            }
+        )
+    }
+
+    // Add Song to Playlist Dialog
     songToAddToPlaylist?.let { targetSong ->
         AlertDialog(
             onDismissRequest = { songToAddToPlaylist = null },
-            title = { Text("ప్లేలిస్ట్ ఎంచుకోండి") },
+            title = { Text(strings.addToPlaylistTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (playlists.isEmpty()) {
-                        Text("ఇంకా ప్లేలిస్ట్‌లు లేవు. ఈ పాటతో కొత్త ప్లేలిస్ట్ సృష్టించండి.")
+                        Text(strings.emptyPlaylistsMessage)
                         Button(
                             onClick = {
-                                viewModel.createPlaylist("నా భక్తి ప్లేలిస్ట్", targetSong.id)
+                                viewModel.createPlaylist(strings.myPlaylistsTitle, targetSong.id)
                                 songToAddToPlaylist = null
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
                         ) {
-                            Text("'నా భక్తి ప్లేలిస్ట్' సృష్టించి చేర్చు")
+                            Text(strings.createPlaylistTitle)
                         }
                     } else {
                         playlists.forEach { pl ->
@@ -441,7 +714,7 @@ fun MusicStudioScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { songToAddToPlaylist = null }) { Text("మూసివేయి") }
+                TextButton(onClick = { songToAddToPlaylist = null }) { Text(strings.closeLabel) }
             }
         )
     }

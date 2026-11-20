@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.AppRoute
+import com.example.service.LocalAppStrings
 import com.example.ui.components.TempleCard
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.DeepMaroon
@@ -61,6 +62,7 @@ fun StoryLibraryScreen(
     initialCategoryId: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     var selectedCategoryId by remember(initialCategoryId) { mutableStateOf(initialCategoryId ?: "all") }
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val downloads by viewModel.downloadedStories.collectAsStateWithLifecycle()
@@ -93,8 +95,8 @@ fun StoryLibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("భక్తి కథా భాండాగారం", style = MaterialTheme.typography.headlineMedium, color = BrightGold)
-                    Text("రామాయణం • భాగవతం • హనుమాన్ చరిత్ర • పురాణాలు", style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
+                    Text(strings.storyLibraryTitle, style = MaterialTheme.typography.headlineMedium, color = BrightGold)
+                    Text(strings.storyLibrarySubtitle, style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
                 }
                 IconButton(
                     onClick = { viewModel.navigateTo(AppRoute.Search) },
@@ -102,7 +104,7 @@ fun StoryLibraryScreen(
                         .size(48.dp)
                         .testTag("library_search_button")
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = "వెతకండి", tint = BrightGold)
+                    Icon(Icons.Default.Search, contentDescription = strings.navSearch, tint = BrightGold)
                 }
             }
         }
@@ -116,7 +118,7 @@ fun StoryLibraryScreen(
                 FilterChip(
                     selected = selectedCategoryId == "all",
                     onClick = { selectedCategoryId = "all" },
-                    label = { Text("అన్నీ (${viewModel.repository.stories.size})") },
+                    label = { Text("${strings.allCategoriesLabel} (${viewModel.repository.stories.size})") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = DeepMaroon,
                         selectedLabelColor = BrightGold

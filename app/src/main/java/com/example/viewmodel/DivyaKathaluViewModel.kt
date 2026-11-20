@@ -17,6 +17,7 @@ import com.example.data.local.ReadingProgressEntity
 import com.example.data.local.SearchHistoryEntity
 import com.example.data.local.UserSettingsEntity
 import com.example.model.AiChatMessage
+import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.model.AudioPlaybackTrack
 import com.example.model.BottomNavTab
@@ -26,15 +27,21 @@ import com.example.model.PanchangamCity
 import com.example.model.PanchangamData
 import com.example.model.Story
 import com.example.model.StoryEpisode
+import com.example.service.AppStrings
 import com.example.service.BhaktiAiRepository
+import com.example.service.LanguageService
+import com.example.service.MusicPlaybackService
+import com.example.service.MusicPlayerState
 import com.example.service.SampleBhaktiAiRepository
+import com.example.service.StoryAudioMode
+import com.example.service.StoryNarrationService
+import com.example.service.StoryNarrationState
 import com.example.service.TeluguPanchangamEngine
-import com.example.service.TeluguTtsEngine
-import com.example.service.TtsPlayerState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -70,30 +77,79 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val repository = DevotionalRepository(database.devotionalDao())
     private val aiRepository: BhaktiAiRepository = SampleBhaktiAiRepository()
 
-    val ttsEngine: TeluguTtsEngine = TeluguTtsEngine(
+    // Strictly separated Engine 1: Real Music Playback (MediaPlayer only — NEVER calls TTS)
+    val musicService: MusicPlaybackService = MusicPlaybackService(
         context = application,
-        onProgressPersist = { track, sentenceIdx ->
+        onWillStartPlayback = {
+            // Mutual exclusion: pause story narration whenever real music starts
+            if (storyNarrationService.state.value.isPlaying) {
+                storyNarrationService.pause()
+            }
+        },
+        onProgressPersist = { song, posMs, durMs ->
             viewModelScope.launch {
                 repository.saveAudioProgress(
+                    trackId = "music_${song.id}",
+                    itemType = "music",
+                    titleTelugu = song.titleTelugu,
+                    subtitleTelugu = song.artistOrComposerTelugu,
+                    storyId = null,
+                    episodeId = null,
+                    sentenceIndex = 0,
+                    totalSentences = 1,
+                    positionMs = posMs,
+                    durationMs = durMs,
+                    playbackSpeed = 1.0f
+                )
+            }
+        }
+    )
+
+    // Strictly separated Engine 2: Story Narration (Recorded audio or Language-matched TTS)
+    val storyNarrationService: StoryNarrationService = StoryNarrationService(
+        context = application,
+        onWillStartPlayback = {
+            // Mutual exclusion: pause music whenever story narration starts
+            if (musicService.state.value.isPlaying) {
+                musicService.pause()
+            }
+        },
+        onProgressPersist = { track, sentenceIdx, posMs, durMs, speed ->
+            viewModelScope.launch {
+                val type = if (storyNarrationService.state.value.audioMode == StoryAudioMode.RECORDED_AUDIO) {
+                    "story_audio"
+                } else {
+                    "story_tts"
+                }
+                repository.saveAudioProgress(
                     trackId = track.id,
-                    itemType = track.itemType,
+                    itemType = type,
                     titleTelugu = track.titleTelugu,
                     subtitleTelugu = track.subtitleTelugu,
                     storyId = track.storyId,
                     episodeId = track.episodeId,
                     sentenceIndex = sentenceIdx,
-                    totalSentences = track.sentences.size
+                    totalSentences = track.sentences.size.coerceAtLeast(1),
+                    positionMs = posMs,
+                    durationMs = durMs,
+                    playbackSpeed = speed
                 )
             }
         },
         onTrackCompletedAutoNext = { completedTrack ->
-            handleAutoNextTrack(completedTrack)
+            handleAutoNextStoryEpisode(completedTrack)
         }
     )
 
-    val ttsState: StateFlow<TtsPlayerState> = ttsEngine.state
+    // Convenience alias strictly for story/mantra narration callers (never used for songs)
+    val ttsEngine: StoryNarrationService
+        get() = storyNarrationService
 
-    // Navigation Backstack
+    val musicState: StateFlow<MusicPlayerState> = musicService.state
+    val storyNarrationState: StateFlow<StoryNarrationState> = storyNarrationService.state
+    val ttsState: StateFlow<StoryNarrationState> = storyNarrationService.state
+
+    // Navigation Backstack (opens directly to Home — zero authentication)
     private val _backStack = MutableStateFlow<List<AppRoute>>(listOf(AppRoute.Home))
     val backStack: StateFlow<List<AppRoute>> = _backStack.asStateFlow()
 
@@ -103,8 +159,11 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     private val _isSplashVisible = MutableStateFlow(true)
     val isSplashVisible: StateFlow<Boolean> = _isSplashVisible.asStateFlow()
 
-    private val _isFullScreenPlayerOpen = MutableStateFlow(false)
-    val isFullScreenPlayerOpen: StateFlow<Boolean> = _isFullScreenPlayerOpen.asStateFlow()
+    private val _isFullScreenStoryPlayerOpen = MutableStateFlow(false)
+    val isFullScreenStoryPlayerOpen: StateFlow<Boolean> = _isFullScreenStoryPlayerOpen.asStateFlow()
+
+    private val _isFullScreenMusicPlayerOpen = MutableStateFlow(false)
+    val isFullScreenMusicPlayerOpen: StateFlow<Boolean> = _isFullScreenMusicPlayerOpen.asStateFlow()
 
     // Reactive Room Persistence Flows
     val favorites: StateFlow<List<FavoriteEntity>> = repository.favorites
@@ -137,6 +196,14 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val userSettings: StateFlow<UserSettingsEntity> = repository.userSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UserSettingsEntity())
 
+    val selectedLanguage: StateFlow<AppLanguage> = userSettings
+        .map { AppLanguage.fromCode(it.selectedLanguageCode) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AppLanguage.TELUGU)
+
+    val appStrings: StateFlow<AppStrings> = selectedLanguage
+        .map { LanguageService.stringsFor(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), LanguageService.stringsFor(AppLanguage.TELUGU))
+
     // Panchangam state
     private val _selectedDateMillis = MutableStateFlow(System.currentTimeMillis())
     val selectedDateMillis: StateFlow<Long> = _selectedDateMillis.asStateFlow()
@@ -159,10 +226,6 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     )
     val aiState: StateFlow<AiAssistantUiState> = _aiState.asStateFlow()
 
-    // Music shuffle state
-    private val _musicShuffleEnabled = MutableStateFlow(false)
-    val musicShuffleEnabled: StateFlow<Boolean> = _musicShuffleEnabled.asStateFlow()
-
     init {
         viewModelScope.launch {
             repository.userSettings.collect { settings ->
@@ -180,6 +243,12 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         _isSplashVisible.value = false
     }
 
+    fun selectLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            repository.updateSelectedLanguage(userSettings.value, language)
+        }
+    }
+
     fun navigateTo(route: AppRoute) {
         _backStack.update { stack ->
             if (stack.lastOrNull() == route) stack else stack + route
@@ -191,15 +260,19 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             BottomNavTab.HOME -> AppRoute.Home
             BottomNavTab.STORIES -> AppRoute.Stories()
             BottomNavTab.SONGS -> AppRoute.Songs
-            BottomNavTab.PANCHANGAM -> AppRoute.Panchangam
-            BottomNavTab.PROFILE -> AppRoute.Profile
+            BottomNavTab.SEARCH -> AppRoute.Search
+            BottomNavTab.FAVORITES -> AppRoute.Favorites
         }
         _backStack.value = listOf(target)
     }
 
     fun navigateBack(): Boolean {
-        if (_isFullScreenPlayerOpen.value) {
-            _isFullScreenPlayerOpen.value = false
+        if (_isFullScreenMusicPlayerOpen.value) {
+            _isFullScreenMusicPlayerOpen.value = false
+            return true
+        }
+        if (_isFullScreenStoryPlayerOpen.value) {
+            _isFullScreenStoryPlayerOpen.value = false
             return true
         }
         val current = _backStack.value
@@ -214,97 +287,134 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         return false
     }
 
-    fun openFullScreenPlayer(open: Boolean) {
-        _isFullScreenPlayerOpen.value = open
+    fun openFullScreenStoryPlayer(open: Boolean) {
+        if (open) _isFullScreenMusicPlayerOpen.value = false
+        _isFullScreenStoryPlayerOpen.value = open
     }
 
-    // Audio playback helpers
-    fun playStoryEpisode(story: Story, episode: StoryEpisode, startSentenceIndex: Int = 0) {
+    fun openFullScreenMusicPlayer(open: Boolean) {
+        if (open) _isFullScreenStoryPlayerOpen.value = false
+        _isFullScreenMusicPlayerOpen.value = open
+    }
+
+    fun openFullScreenPlayer(open: Boolean) = openFullScreenStoryPlayer(open)
+
+    // --- Story Narration (Engine 2) ---
+    fun playStoryEpisode(
+        story: Story,
+        episode: StoryEpisode,
+        startSentenceIndex: Int = 0,
+        startPositionMs: Long = 0L,
+        narrationLanguage: AppLanguage = selectedLanguage.value
+    ) {
+        val useEnglish = narrationLanguage == AppLanguage.ENGLISH && episode.paragraphsEnglish.isNotEmpty()
+        val effectiveLanguage = if (useEnglish) AppLanguage.ENGLISH else AppLanguage.TELUGU
+        val title = if (useEnglish && episode.titleEnglish.isNotBlank()) episode.titleEnglish else episode.titleTelugu
+        val storyTitle = if (useEnglish && story.titleEnglish.isNotBlank()) story.titleEnglish else story.titleTelugu
+        val bodyParagraphs = if (useEnglish) episode.paragraphsEnglish else episode.paragraphsTelugu
+        val moral = if (useEnglish && episode.moralEnglish.isNotBlank()) episode.moralEnglish else episode.moralTelugu
+
         val sentences = buildList {
-            add("${story.titleTelugu}. ${episode.titleTelugu}.")
-            addAll(episode.paragraphsTelugu)
-            add("నీతి: ${episode.moralTelugu}")
+            add("$storyTitle. $title.")
+            addAll(bodyParagraphs)
+            if (moral.isNotBlank()) add(moral)
         }
         val track = AudioPlaybackTrack(
             id = "episode_${story.id}_${episode.id}",
             itemType = "story",
-            titleTelugu = episode.titleTelugu,
-            subtitleTelugu = story.titleTelugu,
+            titleTelugu = title,
+            subtitleTelugu = storyTitle,
             sentences = sentences,
             imageRes = story.imageRes,
             storyId = story.id,
             episodeId = episode.id,
+            episodeNumber = episode.episodeNumber,
+            language = effectiveLanguage,
+            recordedAudioUrl = episode.audioUrl,
             playTanpuraDrone = false
         )
-        ttsEngine.playTrack(track, startSentenceIndex)
+        storyNarrationService.playTrack(track, startSentenceIndex, startPositionMs)
     }
 
-    fun playDevotionalSong(song: DevotionalSong, startSentenceIndex: Int = 0) {
-        val sentences = buildList {
-            add("${song.titleTelugu}.")
-            addAll(song.lyricsTelugu)
+    fun playAdjacentStoryEpisode(delta: Int) {
+        val cur = storyNarrationService.state.value.currentTrack ?: return
+        val story = cur.storyId?.let { repository.getStoryById(it) } ?: return
+        val allEps = story.chapters.flatMap { it.episodes }
+        val idx = allEps.indexOfFirst { it.id == cur.episodeId }
+        val targetIdx = idx + delta
+        if (idx >= 0 && targetIdx in allEps.indices) {
+            playStoryEpisode(story, allEps[targetIdx], 0, 0L)
         }
-        val track = AudioPlaybackTrack(
-            id = "song_${song.id}",
-            itemType = "song",
-            titleTelugu = song.titleTelugu,
-            subtitleTelugu = song.artistOrComposerTelugu,
-            sentences = sentences,
-            imageRes = song.imageRes,
-            playTanpuraDrone = true,
-            droneFreqHz = song.droneBaseFreqHz
-        )
-        ttsEngine.playTrack(track, startSentenceIndex)
+    }
+
+    // --- Real Devotional Music Playback (Engine 1 — NEVER calls TTS) ---
+    fun playDevotionalSong(
+        song: DevotionalSong,
+        queue: List<DevotionalSong> = repository.songs,
+        startPositionMs: Long = 0L
+    ) {
+        musicService.playSong(song, queue, startPositionMs)
+    }
+
+    fun playPlaylist(playlist: PlaylistEntity, shuffle: Boolean = false) {
+        val songIds = playlist.songIdsCsv.split(",").filter { it.isNotBlank() }
+        val songs = songIds.mapNotNull { repository.getSongById(it) }
+        if (songs.isEmpty()) return
+        if (shuffle != musicService.state.value.shuffleEnabled) {
+            musicService.toggleShuffle()
+        }
+        val firstSong = if (shuffle) songs.random() else songs.first()
+        musicService.playSong(firstSong, songs, 0L)
+        openFullScreenMusicPlayer(true)
+    }
+
+    fun attachLocalAudioToSong(song: DevotionalSong, uriString: String) {
+        musicService.attachLocalAudioUri(song.id, uriString)
+        musicService.playSong(song, repository.songs, 0L)
     }
 
     fun playResumeAudioProgress(progress: AudioProgressEntity) {
-        if (progress.itemType == "story" && progress.storyId != null && progress.episodeId != null) {
-            val story = repository.getStoryById(progress.storyId) ?: return
-            val ep = story.chapters.flatMap { it.episodes }.find { it.id == progress.episodeId } ?: return
-            playStoryEpisode(story, ep, progress.sentenceIndex.coerceAtLeast(0))
-        } else if (progress.itemType == "song") {
-            val songId = progress.trackId.removePrefix("song_")
-            val song = repository.getSongById(songId) ?: return
-            playDevotionalSong(song, progress.sentenceIndex.coerceAtLeast(0))
-        }
-    }
-
-    fun toggleMusicShuffle() {
-        _musicShuffleEnabled.update { !it }
-    }
-
-    private fun handleAutoNextTrack(completed: AudioPlaybackTrack) {
-        when (completed.itemType) {
-            "story" -> {
-                val story = completed.storyId?.let { repository.getStoryById(it) } ?: return
-                val allEps = story.chapters.flatMap { it.episodes }
-                val idx = allEps.indexOfFirst { it.id == completed.episodeId }
-                if (idx >= 0 && idx + 1 < allEps.size) {
-                    playStoryEpisode(story, allEps[idx + 1], 0)
-                }
+        when (progress.itemType) {
+            "music", "song" -> {
+                val songId = progress.trackId.removePrefix("music_").removePrefix("song_")
+                val song = repository.getSongById(songId) ?: return
+                playDevotionalSong(song, repository.songs, progress.positionMs)
+                openFullScreenMusicPlayer(true)
             }
-            "song" -> {
-                val currentSongId = completed.id.removePrefix("song_")
-                val songs = repository.songs
-                if (songs.isEmpty()) return
-                val nextSong = if (_musicShuffleEnabled.value && songs.size > 1) {
-                    songs.filter { it.id != currentSongId }.random()
-                } else {
-                    val idx = songs.indexOfFirst { it.id == currentSongId }
-                    if (idx >= 0 && idx + 1 < songs.size) songs[idx + 1] else songs.first()
+            else -> {
+                if (progress.storyId != null && progress.episodeId != null) {
+                    val story = repository.getStoryById(progress.storyId) ?: return
+                    val ep = story.chapters.flatMap { it.episodes }.find { it.id == progress.episodeId } ?: return
+                    storyNarrationService.setPlaybackSpeed(progress.playbackSpeed)
+                    playStoryEpisode(story, ep, progress.sentenceIndex.coerceAtLeast(0), progress.positionMs)
+                    openFullScreenStoryPlayer(true)
                 }
-                playDevotionalSong(nextSong, 0)
             }
         }
     }
 
-    fun createInstallTeluguVoiceIntent(): Intent = ttsEngine.createInstallTeluguVoiceIntent()
+    private fun handleAutoNextStoryEpisode(completed: AudioPlaybackTrack) {
+        val story = completed.storyId?.let { repository.getStoryById(it) } ?: return
+        val allEps = story.chapters.flatMap { it.episodes }
+        val idx = allEps.indexOfFirst { it.id == completed.episodeId }
+        if (idx >= 0 && idx + 1 < allEps.size) {
+            playStoryEpisode(story, allEps[idx + 1], 0, 0L)
+        }
+    }
 
-    // Favorites, Bookmarks, Reading Progress, Downloads
-    fun toggleFavorite(itemId: String, itemType: String, titleTelugu: String, subtitleTelugu: String) {
+    fun createInstallTeluguVoiceIntent(): Intent = storyNarrationService.createInstallVoiceIntent()
+
+    // Favorites (Stories, Episodes, Songs, Slokas, Wallpapers)
+    fun toggleFavorite(
+        itemId: String,
+        itemType: String,
+        titleTelugu: String,
+        subtitleTelugu: String,
+        parentStoryId: String? = null
+    ) {
         val isFav = favorites.value.any { it.itemId == itemId }
         viewModelScope.launch {
-            repository.toggleFavorite(itemId, itemType, titleTelugu, subtitleTelugu, isFav)
+            repository.toggleFavorite(itemId, itemType, titleTelugu, subtitleTelugu, isFav, parentStoryId)
         }
     }
 
@@ -341,7 +451,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch { repository.clearAllDownloads() }
     }
 
-    // Playlists
+    // Full Playlists CRUD (Create, Rename, Add, Remove, Reorder, Delete)
     fun createPlaylist(nameTelugu: String, initialSongId: String? = null) {
         if (nameTelugu.isBlank()) return
         viewModelScope.launch {
@@ -349,8 +459,20 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun renamePlaylist(playlist: PlaylistEntity, newName: String) {
+        viewModelScope.launch { repository.renamePlaylist(playlist, newName) }
+    }
+
     fun addSongToPlaylist(playlist: PlaylistEntity, songId: String) {
         viewModelScope.launch { repository.addSongToPlaylist(playlist, songId) }
+    }
+
+    fun removeSongFromPlaylist(playlist: PlaylistEntity, songId: String) {
+        viewModelScope.launch { repository.removeSongFromPlaylist(playlist, songId) }
+    }
+
+    fun reorderSongInPlaylist(playlist: PlaylistEntity, fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch { repository.reorderSongInPlaylist(playlist, fromIndex, toIndex) }
     }
 
     fun deletePlaylist(playlistId: Long) {
@@ -370,7 +492,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     fun incrementJapamalaBead(): Boolean {
         val mantra: MantraItem = repository.mantras[_japamalaState.value.selectedMantraIndex]
         if (_japamalaState.value.chantAudioEnabled) {
-            ttsEngine.speakSingleMantra(mantra.mantraTextTelugu)
+            storyNarrationService.speakSingleMantra(mantra.mantraTextTelugu)
         }
         var malaJustCompleted = false
         _japamalaState.update { cur ->
@@ -469,7 +591,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             )
             _aiState.update { it.copy(messages = it.messages + botMsg, isLoading = false) }
             if (speakReply) {
-                ttsEngine.speakSingleMantra(result.answerTelugu.replace("[నమూనా సమాధానం — Sample Response]", ""))
+                storyNarrationService.speakSingleMantra(result.answerTelugu.replace("[నమూనా సమాధానం — Sample Response]", ""))
             }
         }
     }
@@ -517,6 +639,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
 
     override fun onCleared() {
         super.onCleared()
-        ttsEngine.release()
+        musicService.release()
+        storyNarrationService.release()
     }
 }

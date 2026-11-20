@@ -12,6 +12,7 @@ import com.example.data.local.ReadingProgressEntity
 import com.example.data.local.SearchHistoryEntity
 import com.example.data.local.UserSettingsEntity
 import com.example.model.AnimatedStory
+import com.example.model.AppLanguage
 import com.example.model.DailyDevotionalContent
 import com.example.model.DevotionalSong
 import com.example.model.FestivalItem
@@ -22,13 +23,18 @@ import com.example.model.Story
 import com.example.model.StoryCategory
 import com.example.model.TempleItem
 import com.example.model.WallpaperItem
+import com.example.service.MultilingualSearchResults
+import com.example.service.MultilingualSearchService
+import com.example.service.QuoteSearchHit
+import com.example.service.RecommendationService
+import com.example.service.StoryRecommendations
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 class DevotionalRepository(private val dao: DevotionalDao) {
 
-    val categories: List<StoryCategory> = StoryCatalogBhagavatamAndClassics.categories
-    val stories: List<Story> = StoryCatalogBhagavatamAndClassics.allStories
+    val categories: List<StoryCategory> = StoryCatalogExpanded.expandedCategories
+    val stories: List<Story> = StoryCatalogExpanded.allStories
     val kidsStories: List<Story> = stories.filter { it.isKidsFriendly }
     val songs: List<DevotionalSong> = DevotionalExtrasCatalog.devotionalSongs
     val mantras: List<MantraItem> = DevotionalExtrasCatalog.mantras
@@ -39,13 +45,50 @@ class DevotionalRepository(private val dao: DevotionalDao) {
     val quizzes: List<QuizItem> = DevotionalExtrasCatalog.quizzes
     val animatedStories: List<AnimatedStory> = DevotionalExtrasCatalog.animatedStories
 
-    fun getTodayDevotional(): DailyDevotionalContent = DevotionalExtrasCatalog.getTodayDevotional()
+    val searchableQuotes: List<QuoteSearchHit> = listOf(
+        QuoteSearchHit("q_1", "ధర్మో రక్షతి రక్షితః — ధర్మాన్ని మనం రక్షిస్తే, ఆ ధర్మమే మనలను సదా రక్షిస్తుంది.", "శ్రీమద్ రామాయణం", "story_ramayanam", "ram_sundara_1", 0),
+        QuoteSearchHit("q_2", "కర్మణ్యేవాధికారస్తే మా ఫలేషు కదాచన — నీ కర్తవ్యాన్ని శ్రద్ధగా నిర్వర్తించు.", "శ్రీమద్భగవద్గీత (2.47)", "story_bhagavad_gita", "gita_ep1", 0),
+        QuoteSearchHit("q_3", "ఎందుగలడు అందులేడని సందేహము వలదు — పరమాత్మ సర్వాంతర్యామి.", "శ్రీమద్భాగవతం — పోతన", "story_prahlada_charitra", "prahlada_ep1", 0),
+        QuoteSearchHit("q_4", "ఓం నమః శివాయ — మంగళకరుడైన పరమశివునికి భక్తిపూర్వక ప్రణామములు.", "శివ పురాణం", "story_shiva_puranam", "shiva_ep1", 0),
+        QuoteSearchHit("q_5", "శ్రద్ధ (నమ్మకం) మరియు సబూరీ (సహనం) జీవితంలోని చీకట్లను తొలగిస్తాయి.", "షిర్డీ సాయిబాబా", "story_sai_baba_kathalu", "sai_ep1", 0)
+    )
+
+    fun getTodayDevotional(): DailyDevotionalContent {
+        val base = DevotionalExtrasCatalog.getTodayDevotional()
+        return base.copy(
+            dailySlokamTelugu = if (base.dailySlokamTelugu.isNotBlank()) base.dailySlokamTelugu else "శుక్లాంబరధరం విష్ణుం శశివర్ణం చతుర్భుజం | ప్రసన్నవదనం ధ్యాయేత్ సర్వవిఘ్నోపశాంతయే ||",
+            dailyDeityTelugu = if (base.dailyDeityTelugu.isNotBlank()) base.dailyDeityTelugu else "శ్రీ సీతారామచంద్ర స్వామి & శ్రీమన్నారాయణుడు",
+            dailySpiritualMessageTelugu = if (base.dailySpiritualMessageTelugu.isNotBlank()) base.dailySpiritualMessageTelugu else base.dailyMantraMeaningTelugu,
+            upcomingFestivalNoteTelugu = festivals.firstOrNull()?.let { "${it.nameTelugu} (${it.dateLabelTelugu})" }.orEmpty()
+        )
+    }
 
     fun getStoryById(storyId: String): Story? = stories.find { it.id == storyId }
 
     fun getSongById(songId: String): DevotionalSong? = songs.find { it.id == songId }
 
-    // Reactive Local Persistence (Room Guest / Offline Storage)
+    fun searchAll(query: String): MultilingualSearchResults {
+        return MultilingualSearchService.search(
+            rawQuery = query,
+            stories = stories,
+            songs = songs,
+            mantras = mantras,
+            temples = temples,
+            festivals = festivals,
+            quotes = searchableQuotes
+        )
+    }
+
+    fun getRecommendationsForStory(story: Story): StoryRecommendations {
+        return RecommendationService.recommendForStory(
+            story = story,
+            allStories = stories,
+            allSongs = songs,
+            allMantras = mantras
+        )
+    }
+
+    // Reactive Local Persistence (Room On-Device Storage — Zero Authentication Required)
     val favorites: Flow<List<FavoriteEntity>> = dao.observeFavorites()
     val bookmarks: Flow<List<BookmarkEntity>> = dao.observeBookmarks()
     val readingProgress: Flow<List<ReadingProgressEntity>> = dao.observeReadingProgress()
@@ -62,7 +105,8 @@ class DevotionalRepository(private val dao: DevotionalDao) {
         itemType: String,
         titleTelugu: String,
         subtitleTelugu: String,
-        currentlyFavorite: Boolean
+        currentlyFavorite: Boolean,
+        parentStoryId: String? = null
     ) {
         if (currentlyFavorite) {
             dao.deleteFavorite(itemId)
@@ -72,7 +116,8 @@ class DevotionalRepository(private val dao: DevotionalDao) {
                     itemId = itemId,
                     itemType = itemType,
                     titleTelugu = titleTelugu,
-                    subtitleTelugu = subtitleTelugu
+                    subtitleTelugu = subtitleTelugu,
+                    parentStoryId = parentStoryId
                 )
             )
         }
@@ -131,7 +176,10 @@ class DevotionalRepository(private val dao: DevotionalDao) {
         storyId: String?,
         episodeId: String?,
         sentenceIndex: Int,
-        totalSentences: Int
+        totalSentences: Int,
+        positionMs: Long = 0L,
+        durationMs: Long = 0L,
+        playbackSpeed: Float = 1.0f
     ) {
         dao.upsertAudioProgress(
             AudioProgressEntity(
@@ -142,7 +190,10 @@ class DevotionalRepository(private val dao: DevotionalDao) {
                 storyId = storyId,
                 episodeId = episodeId,
                 sentenceIndex = sentenceIndex,
-                totalSentences = totalSentences
+                totalSentences = totalSentences,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                playbackSpeed = playbackSpeed
             )
         )
     }
@@ -188,7 +239,8 @@ class DevotionalRepository(private val dao: DevotionalDao) {
                     storyId = story.id,
                     titleTelugu = story.titleTelugu,
                     categoryTitleTelugu = catName,
-                    sizeKb = estimatedKb
+                    sizeKb = estimatedKb,
+                    itemType = "story"
                 )
             )
         }
@@ -198,13 +250,22 @@ class DevotionalRepository(private val dao: DevotionalDao) {
 
     suspend fun clearAllDownloads() = dao.clearAllDownloads()
 
+    // Full Playlist CRUD: Create, Rename, Delete, Add Song, Remove Song, Reorder Songs
     suspend fun createPlaylist(nameTelugu: String, songIds: List<String>) {
+        val trimmed = nameTelugu.trim()
+        if (trimmed.isEmpty()) return
         dao.upsertPlaylist(
             PlaylistEntity(
-                nameTelugu = nameTelugu.trim(),
-                songIdsCsv = songIds.joinToString(",")
+                nameTelugu = trimmed,
+                songIdsCsv = songIds.distinct().joinToString(",")
             )
         )
+    }
+
+    suspend fun renamePlaylist(playlist: PlaylistEntity, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        dao.upsertPlaylist(playlist.copy(nameTelugu = trimmed))
     }
 
     suspend fun addSongToPlaylist(playlist: PlaylistEntity, songId: String) {
@@ -213,6 +274,19 @@ class DevotionalRepository(private val dao: DevotionalDao) {
             current.add(songId)
             dao.upsertPlaylist(playlist.copy(songIdsCsv = current.joinToString(",")))
         }
+    }
+
+    suspend fun removeSongFromPlaylist(playlist: PlaylistEntity, songId: String) {
+        val updated = playlist.songIdsCsv.split(",").filter { it.isNotBlank() && it != songId }
+        dao.upsertPlaylist(playlist.copy(songIdsCsv = updated.joinToString(",")))
+    }
+
+    suspend fun reorderSongInPlaylist(playlist: PlaylistEntity, fromIndex: Int, toIndex: Int) {
+        val list = playlist.songIdsCsv.split(",").filter { it.isNotBlank() }.toMutableList()
+        if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) return
+        val item = list.removeAt(fromIndex)
+        list.add(toIndex, item)
+        dao.upsertPlaylist(playlist.copy(songIdsCsv = list.joinToString(",")))
     }
 
     suspend fun deletePlaylist(playlistId: Long) = dao.deletePlaylist(playlistId)
@@ -227,4 +301,8 @@ class DevotionalRepository(private val dao: DevotionalDao) {
     suspend fun clearSearchHistory() = dao.clearSearchHistory()
 
     suspend fun saveSettings(settings: UserSettingsEntity) = dao.upsertSettings(settings)
+
+    suspend fun updateSelectedLanguage(current: UserSettingsEntity, language: AppLanguage) {
+        dao.upsertSettings(current.copy(selectedLanguageCode = language.code))
+    }
 }

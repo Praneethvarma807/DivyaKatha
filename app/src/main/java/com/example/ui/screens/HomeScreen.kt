@@ -34,11 +34,11 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wallpaper
@@ -70,8 +70,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.model.Story
+import com.example.service.LocalAppStrings
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TempleCard
 import com.example.ui.theme.BrightGold
@@ -86,8 +88,8 @@ import com.example.viewmodel.DivyaKathaluViewModel
 import java.util.Calendar
 
 private data class QuickModuleItem(
-    val titleTelugu: String,
-    val subtitleTelugu: String,
+    val title: String,
+    val subtitle: String,
     val icon: ImageVector,
     val accent: Color,
     val route: AppRoute,
@@ -102,34 +104,45 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val devotional = LocalDevotionalColors.current
+    val strings = LocalAppStrings.current
+    val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val readingProgress by viewModel.readingProgress.collectAsStateWithLifecycle()
     val audioProgress by viewModel.audioProgress.collectAsStateWithLifecycle()
     val panchangam by viewModel.panchangam.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
 
     val daily = remember { viewModel.repository.getTodayDevotional() }
-    val greeting = remember {
+    val greeting = remember(selectedLanguage) {
         val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when (hr) {
-            in 4..11 -> "శుభోదయం • శ్రీరామ జయం"
-            in 12..16 -> "శుభ మధ్యాహ్నం • ఓం నమో నారాయణాయ"
-            in 17..20 -> "శుభ సాయంత్రం • ఓం నమః శివాయ"
-            else -> "శుభ రాత్రి • హరి స్మరణ"
+        if (selectedLanguage == AppLanguage.TELUGU) {
+            when (hr) {
+                in 4..11 -> "శుభోదయం • శ్రీరామ జయం"
+                in 12..16 -> "శుభ మధ్యాహ్నం • ఓం నమో నారాయణాయ"
+                in 17..20 -> "శుభ సాయంత్రం • ఓం నమః శివాయ"
+                else -> "శుభ రాత్రి • హరి స్మరణ"
+            }
+        } else {
+            when (hr) {
+                in 4..11 -> "Subhodayam • Sri Rama Jayam"
+                in 12..16 -> "Om Namo Narayanaya"
+                in 17..20 -> "Subha Sayantram • Om Namah Shivaya"
+                else -> "Subha Ratri • Hari Smarana"
+            }
         }
     }
 
-    val quickModules = remember {
+    val quickModules = remember(strings) {
         listOf(
-            QuickModuleItem("మంత్ర జపమాల", "108 పూసల జపం", Icons.Default.SelfImprovement, Color(0xFFD84315), AppRoute.Japamala, "quick_japamala"),
-            QuickModuleItem("నిత్య పూజ", "ఉదయ • సంధ్యా హారతి", Icons.Default.LocalFireDepartment, Color(0xFF8E24AA), AppRoute.DailyPooja, "quick_daily_pooja"),
-            QuickModuleItem("తెలుగు పంచాంగం", "తిథి • రాహుకాలం", Icons.Default.CalendarMonth, Color(0xFF00695C), AppRoute.Panchangam, "quick_panchangam"),
-            QuickModuleItem("దివ్య భక్తి AI", "భక్తి సహాయకుడు", Icons.Default.AutoAwesome, Color(0xFFAD1457), AppRoute.AiAssistant, "quick_ai_assistant"),
-            QuickModuleItem("పుణ్యక్షేత్రాలు", "ప్రముఖ ఆలయాలు", Icons.Default.AccountBalance, Color(0xFF283593), AppRoute.TempleExplorer, "quick_temples"),
-            QuickModuleItem("బాలల భక్తి", "పిల్లల కథలు & క్విజ్", Icons.Default.ChildCare, Color(0xFF00838F), AppRoute.KidsMode, "quick_kids_mode"),
-            QuickModuleItem("దృశ్య కథలు", "యానిమేటెడ్ కథలు", Icons.Default.Movie, Color(0xFFC62828), AppRoute.AnimatedStories, "quick_animated_stories"),
-            QuickModuleItem("భక్తి పాటలు", "కీర్తనలు & భజనలు", Icons.Default.MusicNote, Color(0xFFEF6C00), AppRoute.Songs, "quick_songs"),
-            QuickModuleItem("వాల్‌పేపర్లు", "భక్తి చిత్రాలు", Icons.Default.Wallpaper, Color(0xFF6A1B9A), AppRoute.Wallpapers, "quick_wallpapers"),
-            QuickModuleItem("భక్తి క్విజ్", "నేటి ప్రశ్నలు", Icons.Default.Quiz, Color(0xFF2E7D32), AppRoute.Quizzes, "quick_quizzes")
+            QuickModuleItem(strings.japamalaLabel, "108 Beads", Icons.Default.SelfImprovement, Color(0xFFD84315), AppRoute.Japamala, "quick_japamala"),
+            QuickModuleItem(strings.dailyPoojaLabel, "Aarti & Stotras", Icons.Default.LocalFireDepartment, Color(0xFF8E24AA), AppRoute.DailyPooja, "quick_daily_pooja"),
+            QuickModuleItem(strings.panchangamLabel, strings.festivalCalendarLabel, Icons.Default.CalendarMonth, Color(0xFF00695C), AppRoute.Panchangam, "quick_panchangam"),
+            QuickModuleItem(strings.templeExplorerLabel, "Sacred Temples", Icons.Default.AccountBalance, Color(0xFF283593), AppRoute.TempleExplorer, "quick_temples"),
+            QuickModuleItem(strings.kidsModeLabel, "Kids & Stories", Icons.Default.ChildCare, Color(0xFF00838F), AppRoute.KidsMode, "quick_kids_mode"),
+            QuickModuleItem(strings.animatedStoriesLabel, "Visual Mode", Icons.Default.Movie, Color(0xFFC62828), AppRoute.AnimatedStories, "quick_animated_stories"),
+            QuickModuleItem(strings.navSongs, "Keerthanas", Icons.Default.MusicNote, Color(0xFFEF6C00), AppRoute.Songs, "quick_songs"),
+            QuickModuleItem(strings.wallpapersLabel, "Devotional Art", Icons.Default.Wallpaper, Color(0xFF6A1B9A), AppRoute.Wallpapers, "quick_wallpapers"),
+            QuickModuleItem(strings.quizzesLabel, "Daily Quiz", Icons.Default.Quiz, Color(0xFF2E7D32), AppRoute.Quizzes, "quick_quizzes"),
+            QuickModuleItem(strings.aiAssistantLabel, "Bhakti Q&A", Icons.Default.AutoAwesome, Color(0xFFAD1457), AppRoute.AiAssistant, "quick_ai_assistant")
         )
     }
 
@@ -137,17 +150,15 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("home_screen"),
-        contentPadding = PaddingValues(bottom = 110.dp),
+        contentPadding = PaddingValues(bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Temple Header Banner
+        // 1. Temple Header Banner (Direct open — zero login/auth)
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon))
-                    )
+                    .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
@@ -158,7 +169,7 @@ fun HomeScreen(
                     ) {
                         Image(
                             painter = painterResource(R.drawable.img_app_icon_foreground_1795150291640),
-                            contentDescription = "దివ్య కథలు లోగో",
+                            contentDescription = strings.appTitle,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(44.dp)
@@ -167,10 +178,12 @@ fun HomeScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "దివ్య కథలు",
+                                text = strings.appTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = BrightGold,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = greeting,
@@ -186,7 +199,7 @@ fun HomeScreen(
                                 .size(48.dp)
                                 .testTag("home_search_button")
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = "వెతకండి", tint = BrightGold)
+                            Icon(Icons.Default.Search, contentDescription = strings.navSearch, tint = BrightGold)
                         }
                         IconButton(
                             onClick = onOpenNotifications,
@@ -194,19 +207,19 @@ fun HomeScreen(
                                 .size(48.dp)
                                 .testTag("home_notifications_button")
                         ) {
-                            Icon(Icons.Default.Notifications, contentDescription = "నోటిఫికేషన్లు", tint = SoftIvory)
+                            Icon(Icons.Default.Notifications, contentDescription = strings.remindersTitle, tint = SoftIvory)
                         }
                         IconButton(
-                            onClick = { viewModel.navigateTo(AppRoute.Profile) },
+                            onClick = { viewModel.navigateTo(AppRoute.Settings) },
                             modifier = Modifier
                                 .size(48.dp)
-                                .testTag("home_profile_button")
+                                .testTag("home_settings_button")
                         ) {
-                            Icon(Icons.Default.Person, contentDescription = "ప్రొఫైల్", tint = SoftIvory)
+                            Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle, tint = BrightGold)
                         }
                     }
 
-                    // Compact Panchangam Strip + Streak Badge
+                    // Compact Panchangam & Language Strip
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = Color.White.copy(alpha = 0.10f),
@@ -229,23 +242,37 @@ fun HomeScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "నక్షత్రం: ${panchangam.nakshatramTelugu} • రాహుకాలం: ${panchangam.rahukalam}",
+                                    text = "${panchangam.nakshatramTelugu} • ${panchangam.rahukalam}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SoftIvory.copy(alpha = 0.85f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = SaffronOrange
-                            ) {
-                                Text(
-                                    text = "${settings.readingStreakDays} రో.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SoftIvory,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BrightGold.copy(alpha = 0.22f),
+                                    modifier = Modifier.clickable { viewModel.navigateTo(AppRoute.Settings) }
+                                ) {
+                                    Text(
+                                        text = selectedLanguage.nativeName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BrightGold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = SaffronOrange
+                                ) {
+                                    Text(
+                                        text = "${settings.readingStreakDays}d",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SoftIvory,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -253,7 +280,7 @@ fun HomeScreen(
             }
         }
 
-        // 2. Daily Devotional Card (Quote, Mantra, Daily Image & Story)
+        // 2. Daily Bhakti Card (Quote, Daily Slokam, Daily Mantra, Daily Deity, Festival Note & Daily Story)
         item {
             Card(
                 modifier = Modifier
@@ -266,21 +293,21 @@ fun HomeScreen(
                 Box {
                     Image(
                         painter = painterResource(daily.imageRes),
-                        contentDescription = "నేటి భక్తి చిత్రం",
+                        contentDescription = strings.dailyBhaktiBadge,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(250.dp)
+                            .matchParentSize()
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(250.dp)
+                            .matchParentSize()
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        TempleMaroonDark.copy(alpha = 0.35f),
-                                        TempleMaroonDark.copy(alpha = 0.78f),
+                                        TempleMaroonDark.copy(alpha = 0.48f),
+                                        TempleMaroonDark.copy(alpha = 0.84f),
                                         TempleMaroonDark.copy(alpha = 0.96f)
                                     )
                                 )
@@ -303,7 +330,7 @@ fun HomeScreen(
                                 border = BorderStroke(1.dp, BrightGold.copy(alpha = 0.7f))
                             ) {
                                 Text(
-                                    text = "నేటి దివ్య భక్తి సందేశం",
+                                    text = strings.dailyBhaktiBadge,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = BrightGold,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -315,15 +342,23 @@ fun HomeScreen(
                                         type = "text/plain"
                                         putExtra(
                                             Intent.EXTRA_TEXT,
-                                            "దివ్య కథలు — నేటి సుభాషితం:\n${daily.quoteTelugu}\n(${daily.quoteSourceTelugu})\n\nనేటి మంత్రం: ${daily.dailyMantraTelugu}"
+                                            "${strings.appTitle} — ${strings.dailyBhaktiBadge}:\n${daily.quoteTelugu}\n(${daily.quoteSourceTelugu})\n\n${strings.dailySlokamLabel}: ${daily.dailySlokamTelugu}\n${strings.dailyMantraLabel}: ${daily.dailyMantraTelugu}"
                                         )
                                     }
-                                    context.startActivity(Intent.createChooser(shareIntent, "భక్తి సందేశం పంచండి"))
+                                    context.startActivity(Intent.createChooser(shareIntent, strings.shareLabel))
                                 },
                                 modifier = Modifier.size(44.dp)
                             ) {
-                                Icon(Icons.Default.Share, contentDescription = "పంచండి", tint = BrightGold)
+                                Icon(Icons.Default.Share, contentDescription = strings.shareLabel, tint = BrightGold)
                             }
+                        }
+
+                        if (daily.dailyDeityTelugu.isNotBlank()) {
+                            Text(
+                                text = "${strings.dailyDeityLabel}: ${daily.dailyDeityTelugu}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SaffronGlow
+                            )
                         }
 
                         Text(
@@ -339,6 +374,23 @@ fun HomeScreen(
                             color = BrightGold
                         )
 
+                        if (daily.dailySlokamTelugu.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White.copy(alpha = 0.09f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text(strings.dailySlokamLabel, style = MaterialTheme.typography.labelSmall, color = BrightGold)
+                                    Text(
+                                        text = daily.dailySlokamTelugu,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SoftIvory
+                                    )
+                                }
+                            }
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = Color.White.copy(alpha = 0.12f),
@@ -349,7 +401,7 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("నేటి మంత్రం", style = MaterialTheme.typography.labelSmall, color = SaffronGlow)
+                                    Text(strings.dailyMantraLabel, style = MaterialTheme.typography.labelSmall, color = SaffronGlow)
                                     Text(
                                         text = daily.dailyMantraTelugu,
                                         style = MaterialTheme.typography.titleSmall,
@@ -357,12 +409,20 @@ fun HomeScreen(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { viewModel.ttsEngine.speakSingleMantra(daily.dailyMantraTelugu) },
+                                    onClick = { viewModel.storyNarrationService.speakSingleMantra(daily.dailyMantraTelugu) },
                                     modifier = Modifier.size(44.dp)
                                 ) {
-                                    Icon(Icons.Default.VolumeUp, contentDescription = "మంత్రం వినండి", tint = BrightGold)
+                                    Icon(Icons.Default.VolumeUp, contentDescription = strings.dailyMantraLabel, tint = BrightGold)
                                 }
                             }
+                        }
+
+                        if (daily.upcomingFestivalNoteTelugu.isNotBlank()) {
+                            Text(
+                                text = "${strings.festivalCalendarLabel}: ${daily.upcomingFestivalNoteTelugu}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BrightGold.copy(alpha = 0.9f)
+                            )
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -381,7 +441,7 @@ fun HomeScreen(
                             ) {
                                 Icon(Icons.Default.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("నేటి కథ చదవండి")
+                                Text(strings.readTodayStory)
                             }
                         }
                     }
@@ -392,7 +452,7 @@ fun HomeScreen(
         // 3. Continue Listening Section
         if (audioProgress.isNotEmpty()) {
             item {
-                SectionHeader(titleTelugu = "వినడం కొనసాగించండి")
+                SectionHeader(titleTelugu = strings.continueListening)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -417,10 +477,14 @@ fun HomeScreen(
                                     Text(item.titleTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(item.subtitleTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
-                                Icon(Icons.Default.PlayArrow, contentDescription = "కొనసాగించు", tint = SaffronOrange)
+                                Icon(Icons.Default.PlayArrow, contentDescription = strings.resumeLabel, tint = SaffronOrange)
                             }
                             Spacer(Modifier.height(10.dp))
-                            val pct = if (item.totalSentences > 0) (item.sentenceIndex + 1).toFloat() / item.totalSentences else 0f
+                            val pct = when {
+                                item.durationMs > 0L -> (item.positionMs.toFloat() / item.durationMs.toFloat())
+                                item.totalSentences > 0 -> (item.sentenceIndex + 1).toFloat() / item.totalSentences
+                                else -> 0f
+                            }
                             LinearProgressIndicator(
                                 progress = { pct.coerceIn(0f, 1f) },
                                 modifier = Modifier
@@ -438,7 +502,7 @@ fun HomeScreen(
         // 4. Continue Reading Section
         if (readingProgress.isNotEmpty()) {
             item {
-                SectionHeader(titleTelugu = "చదవడం కొనసాగించండి")
+                SectionHeader(titleTelugu = strings.continueReading)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -474,9 +538,9 @@ fun HomeScreen(
             }
         }
 
-        // 5. Devotional Super-App Modules Hub
+        // 5. Devotional Modules Hub
         item {
-            SectionHeader(titleTelugu = "భక్తి సేవలు & సాధనాలు")
+            SectionHeader(titleTelugu = strings.devotionalModulesTitle)
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -495,18 +559,18 @@ fun HomeScreen(
                             modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(mod.icon, contentDescription = mod.titleTelugu, tint = mod.accent)
+                                Icon(mod.icon, contentDescription = mod.title, tint = mod.accent)
                             }
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = mod.titleTelugu,
+                            text = mod.title,
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = mod.subtitleTelugu,
+                            text = mod.subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -517,18 +581,18 @@ fun HomeScreen(
             }
         }
 
-        // 6. Featured Epics (Ramayanam, Bhagavatam, Hanuman Charitra)
+        // 6. Featured Epics (Ramayanam, Bhagavatam, Hanuman Charitra, Mahabharatam)
         item {
             SectionHeader(
-                titleTelugu = "మహాపురాణాలు & ఇతిహాసాలు",
-                actionLabelTelugu = "అన్నీ చూడండి",
+                titleTelugu = strings.featuredEpicsTitle,
+                actionLabelTelugu = strings.seeAllLabel,
                 onActionClick = { viewModel.navigateTo(AppRoute.Stories()) }
             )
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(viewModel.repository.stories.take(4), key = { it.id }) { story ->
+                items(viewModel.repository.stories.take(5), key = { it.id }) { story ->
                     StoryShowcaseCard(
                         story = story,
                         onClick = { viewModel.navigateTo(AppRoute.StoryDetail(story.id)) }
@@ -537,18 +601,18 @@ fun HomeScreen(
             }
         }
 
-        // 7. More Sacred Collections (Bhagavad Gita, Shiva Puranam, Krishna Leelalu, Hanuman Chalisa, Ganesha, Devi & Sai)
+        // 7. Expanded Sacred Collections (Vishnu Puranam, Lakshmi, Prahlada, Dhruva, Markandeya, Alwar, Nayanmar, Venkateswara, Subrahmanya, Navagraha, Sai Baba, etc.)
         item {
             SectionHeader(
-                titleTelugu = "గీతామృతం, శివ పురాణం & హనుమాన్ చాలీసా",
-                actionLabelTelugu = "లైబ్రరీ",
+                titleTelugu = strings.moreSacredTitle,
+                actionLabelTelugu = strings.seeAllLabel,
                 onActionClick = { viewModel.navigateTo(AppRoute.Stories()) }
             )
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(viewModel.repository.stories.drop(4), key = { it.id }) { story ->
+                items(viewModel.repository.stories.drop(5), key = { it.id }) { story ->
                     StoryShowcaseCard(
                         story = story,
                         onClick = { viewModel.navigateTo(AppRoute.StoryDetail(story.id)) }
@@ -557,11 +621,11 @@ fun HomeScreen(
             }
         }
 
-        // 8. Devotional Songs Preview Row
+        // 8. Devotional Songs Preview Row (Strictly opens MusicPlaybackService — NEVER TTS)
         item {
             SectionHeader(
-                titleTelugu = "భక్తి సంగీతం & కీర్తనలు",
-                actionLabelTelugu = "అన్నీ వినండి",
+                titleTelugu = strings.devotionalMusicPreviewTitle,
+                actionLabelTelugu = strings.seeAllLabel,
                 onActionClick = { viewModel.navigateTo(AppRoute.Songs) }
             )
             LazyRow(
@@ -573,7 +637,7 @@ fun HomeScreen(
                         modifier = Modifier.width(210.dp),
                         onClick = {
                             viewModel.playDevotionalSong(song)
-                            viewModel.openFullScreenPlayer(true)
+                            viewModel.openFullScreenMusicPlayer(true)
                         },
                         contentPadding = PaddingValues(12.dp)
                     ) {
@@ -629,7 +693,7 @@ private fun StoryShowcaseCard(
                     .padding(8.dp)
             ) {
                 Text(
-                    text = "${story.chapters.size} భాగాలు • $totalEpisodes కథలు",
+                    text = "${story.chapters.size} • $totalEpisodes",
                     style = MaterialTheme.typography.labelSmall,
                     color = BrightGold,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)

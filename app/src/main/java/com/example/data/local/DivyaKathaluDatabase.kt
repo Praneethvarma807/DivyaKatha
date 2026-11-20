@@ -18,7 +18,7 @@ import androidx.room.RoomDatabase
         SearchHistoryEntity::class,
         UserSettingsEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class DivyaKathaluDatabase : RoomDatabase() {

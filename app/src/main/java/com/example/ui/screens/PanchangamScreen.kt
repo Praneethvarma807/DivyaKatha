@@ -54,7 +54,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.activity.compose.BackHandler
+import com.example.service.LocalAppStrings
 import com.example.service.TeluguPanchangamEngine
+import com.example.ui.components.DevotionalTopBar
 import com.example.ui.components.TempleCard
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.DeepMaroon
@@ -67,9 +70,14 @@ import com.example.viewmodel.DivyaKathaluViewModel
 @Composable
 fun PanchangamScreen(
     viewModel: DivyaKathaluViewModel,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
     val devotional = LocalDevotionalColors.current
+    val strings = LocalAppStrings.current
     val panchangam by viewModel.panchangam.collectAsStateWithLifecycle()
     val selectedCity by viewModel.selectedCity.collectAsStateWithLifecycle()
 
@@ -81,17 +89,24 @@ fun PanchangamScreen(
             .fillMaxSize()
             .testTag("panchangam_screen")
     ) {
-        // Header
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            Column {
-                Text("తెలుగు పంచాంగం & పండుగలు", style = MaterialTheme.typography.headlineMedium, color = BrightGold)
-                Text("తిథి • నక్షత్రం • యోగం • కరణం • రాహుకాలం", style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
+        if (onBack != null) {
+            DevotionalTopBar(
+                titleTelugu = "${strings.panchangamLabel} & ${strings.festivalCalendarLabel}",
+                subtitleTelugu = "తిథి • నక్షత్రం • యోగం • కరణం • రాహుకాలం",
+                onBack = onBack
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Column {
+                    Text("తెలుగు పంచాంగం & పండుగలు", style = MaterialTheme.typography.headlineMedium, color = BrightGold)
+                    Text("తిథి • నక్షత్రం • యోగం • కరణం • రాహుకాలం", style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
+                }
             }
         }
 
