@@ -89,6 +89,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -203,7 +204,11 @@ fun TempleExplorerScreen(
                     Location.distanceBetween(loc.latitude, loc.longitude, temple.latitude, temple.longitude, res)
                     (res[0] / 1000f).roundToInt()
                 }
-                TempleCard(contentPadding = PaddingValues(0.dp)) {
+                TempleCard(
+                    onClick = { viewModel.navigateTo(AppRoute.TempleDetail(temple.id)) },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.testTag("temple_card_${temple.id}")
+                ) {
                     Image(
                         painter = painterResource(temple.imageRes),
                         contentDescription = temple.nameTelugu,
@@ -227,24 +232,36 @@ fun TempleExplorerScreen(
                         }
                         Text("మూలవిరాట్: ${temple.deityTelugu}", style = MaterialTheme.typography.labelLarge, color = SaffronOrange)
                         Text("చిరునామా: ${temple.addressTelugu}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(temple.historyTelugu, style = MaterialTheme.typography.bodyMedium)
+                        Text(temple.historyTelugu, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Text("ప్రధాన ఉత్సవాలు: ${temple.majorFestivalsTelugu.joinToString(" • ")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text("దర్శన వేళల సూచన: ${temple.timingsReferenceTelugu}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(
-                            onClick = {
-                                val uri = Uri.parse("geo:${temple.latitude},${temple.longitude}?q=${Uri.encode(temple.nameTelugu)}")
-                                val mapIntent = Intent(Intent.ACTION_VIEW, uri)
-                                try {
-                                    context.startActivity(mapIntent)
-                                } catch (_: Exception) {
-                                    Toast.makeText(context, "మ్యాప్ యాప్ అందుబాటులో లేదు.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("దిశలు (Google Maps)")
+                            Button(
+                                onClick = { viewModel.navigateTo(AppRoute.TempleDetail(temple.id)) },
+                                colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("వివరాలు చూడండి", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val uri = Uri.parse("geo:${temple.latitude},${temple.longitude}?q=${Uri.encode(temple.nameTelugu)}")
+                                    val mapIntent = Intent(Intent.ACTION_VIEW, uri)
+                                    try {
+                                        context.startActivity(mapIntent)
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "మ్యాప్ యాప్ అందుబాటులో లేదు.", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("దిశలు", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }

@@ -83,6 +83,7 @@ import com.example.ui.screens.SettingsAndOfflineScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StoryDetailScreen
 import com.example.ui.screens.StoryLibraryScreen
+import com.example.ui.screens.TempleDetailScreen
 import com.example.ui.screens.TempleExplorerScreen
 import com.example.ui.screens.WallpapersScreen
 import com.example.ui.theme.BrightGold
@@ -330,6 +331,11 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         is AppRoute.DailyPooja -> DailyPoojaScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.AiAssistant -> AiAssistantScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.TempleExplorer -> TempleExplorerScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
+                        is AppRoute.TempleDetail -> TempleDetailScreen(
+                            viewModel = viewModel,
+                            templeId = route.templeId,
+                            onBack = { viewModel.navigateBack() }
+                        )
                         is AppRoute.KidsMode -> KidsBhaktiModeScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.AnimatedStories -> AnimatedStoryModeScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.Wallpapers -> WallpapersScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })

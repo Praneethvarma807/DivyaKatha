@@ -67,6 +67,8 @@ class DevotionalRepository(private val dao: DevotionalDao) {
 
     fun getSongById(songId: String): DevotionalSong? = songs.find { it.id == songId }
 
+    fun getTempleById(templeId: String): TempleItem? = temples.find { it.id == templeId }
+
     fun searchAll(query: String): MultilingualSearchResults {
         return MultilingualSearchService.search(
             rawQuery = query,

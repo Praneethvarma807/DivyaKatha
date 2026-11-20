@@ -8,6 +8,7 @@ import com.example.data.StoryCatalogExpanded
 import com.example.data.local.DivyaKathaluDatabase
 import com.example.data.local.UserSettingsEntity
 import com.example.model.AppLanguage
+import com.example.model.AppRoute
 import com.example.model.AudioPlaybackTrack
 import com.example.service.LanguageService
 import com.example.service.MultilingualSearchService
@@ -314,5 +315,30 @@ class DivyaKathaluSuiteTest {
             false
         }
         assertFalse("FirebaseAuth must NOT be bundled or present in the application", firebaseAuthPresent)
+    }
+
+    // 8. TempleDetail Route & Repository Temple Lookup Verification
+    @Test
+    fun `temple detail lookup resolves all catalog temples and handles unknown ids cleanly`() = runBlocking {
+        assertTrue("Temple catalog must not be empty", repository.temples.isNotEmpty())
+        repository.temples.forEach { temple ->
+            val found = repository.getTempleById(temple.id)
+            assertNotNull("Expected temple ${temple.id} to resolve via getTempleById", found)
+            assertEquals(temple.nameTelugu, found?.nameTelugu)
+            val route = AppRoute.TempleDetail(temple.id)
+            assertEquals(temple.id, route.templeId)
+            assertEquals("temple_detail", route.routeId)
+        }
+        assertEquals(null, repository.getTempleById("non_existent_temple_id"))
+
+        val firstTemple = repository.temples.first()
+        repository.toggleFavorite(
+            itemId = firstTemple.id,
+            itemType = "temple",
+            titleTelugu = firstTemple.nameTelugu,
+            subtitleTelugu = firstTemple.locationTelugu,
+            currentlyFavorite = false
+        )
+        assertTrue(repository.favorites.first().any { it.itemId == firstTemple.id && it.itemType == "temple" })
     }
 }

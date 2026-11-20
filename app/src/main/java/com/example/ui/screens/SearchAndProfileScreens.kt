@@ -417,7 +417,7 @@ fun GlobalSearchScreen(
                         TempleCard(
                             onClick = {
                                 viewModel.recordSearchQuery(query)
-                                viewModel.navigateTo(AppRoute.TempleExplorer)
+                                viewModel.navigateTo(AppRoute.TempleDetail(t.id))
                             },
                             contentPadding = PaddingValues(12.dp)
                         ) {
@@ -604,6 +604,7 @@ fun FavoritesScreen(
                                     viewModel.openFullScreenMusicPlayer(true)
                                 }
                                 "sloka" -> viewModel.navigateTo(AppRoute.Japamala)
+                                "temple" -> viewModel.navigateTo(AppRoute.TempleDetail(fav.itemId))
                                 else -> viewModel.navigateTo(AppRoute.Wallpapers)
                             }
                         },
@@ -615,6 +616,7 @@ fun FavoritesScreen(
                                 "episode" -> Icons.AutoMirrored.Filled.MenuBook
                                 "song" -> Icons.Default.MusicNote
                                 "sloka" -> Icons.Default.SelfImprovement
+                                "temple" -> Icons.Default.AccountBalance
                                 else -> Icons.Default.Favorite
                             }
                             Icon(icon, contentDescription = null, tint = SaffronOrange)
