@@ -120,3 +120,36 @@ data class UserSettingsEntity(
     val chantingStreakDays: Int = 1,
     val lastActiveDateKey: String = ""
 )
+
+@Entity(tableName = "recently_viewed_temples")
+data class RecentlyViewedTempleEntity(
+    @PrimaryKey val templeId: String,
+    val nameTelugu: String,
+    val nameEnglish: String,
+    val locationLabel: String,
+    val deityLabel: String,
+    val viewedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "cached_temple_photos")
+data class CachedTemplePhotoEntity(
+    @PrimaryKey val id: String,
+    val templeId: String,
+    val thumbUrl: String,
+    val fullUrl: String,
+    val caption: String,
+    val category: String,
+    val creator: String,
+    val license: String,
+    val licenseUrl: String,
+    val sourceName: String,
+    val sourceUrl: String,
+    val cachedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "imported_temples")
+data class ImportedTempleEntity(
+    @PrimaryKey val templeId: String,
+    val payloadJson: String,
+    val importedAt: Long = System.currentTimeMillis()
+)

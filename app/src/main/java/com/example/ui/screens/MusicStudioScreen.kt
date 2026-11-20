@@ -40,8 +40,8 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
@@ -313,7 +313,7 @@ fun MusicStudioScreen(
                                 contentPadding = PaddingValues(12.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.QueueMusic, contentDescription = null, tint = SaffronOrange)
+                                    Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = SaffronOrange)
                                     Spacer(Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(pl.nameTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -449,7 +449,7 @@ fun MusicStudioScreen(
                                 onClick = { songToAddToPlaylist = song },
                                 modifier = Modifier.size(44.dp)
                             ) {
-                                Icon(Icons.Default.PlaylistAdd, contentDescription = strings.addToPlaylistTitle)
+                                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = strings.addToPlaylistTitle)
                             }
                             IconButton(
                                 onClick = {

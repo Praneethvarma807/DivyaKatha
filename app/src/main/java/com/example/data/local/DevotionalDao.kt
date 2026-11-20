@@ -95,4 +95,28 @@ interface DevotionalDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSettings(settings: UserSettingsEntity)
+
+    // Recently Viewed Temples
+    @Query("SELECT * FROM recently_viewed_temples ORDER BY viewedAt DESC LIMIT 20")
+    fun observeRecentlyViewedTemples(): Flow<List<RecentlyViewedTempleEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRecentlyViewedTemple(item: RecentlyViewedTempleEntity)
+
+    // Cached Authorized Temple Photographs (Wikimedia Commons / Verified Sources)
+    @Query("SELECT * FROM cached_temple_photos WHERE templeId = :templeId ORDER BY cachedAt ASC")
+    suspend fun getCachedPhotosForTemple(templeId: String): List<CachedTemplePhotoEntity>
+
+    @Query("SELECT * FROM cached_temple_photos ORDER BY cachedAt ASC")
+    fun observeAllCachedTemplePhotos(): Flow<List<CachedTemplePhotoEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCachedTemplePhotos(photos: List<CachedTemplePhotoEntity>)
+
+    // Dynamically Imported Temple Records (Extensible Content Pipeline)
+    @Query("SELECT * FROM imported_temples ORDER BY importedAt DESC")
+    fun observeImportedTemples(): Flow<List<ImportedTempleEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertImportedTemple(item: ImportedTempleEntity)
 }

@@ -40,7 +40,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -412,7 +412,7 @@ fun HomeScreen(
                                     onClick = { viewModel.storyNarrationService.speakSingleMantra(daily.dailyMantraTelugu) },
                                     modifier = Modifier.size(44.dp)
                                 ) {
-                                    Icon(Icons.Default.VolumeUp, contentDescription = strings.dailyMantraLabel, tint = BrightGold)
+                                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = strings.dailyMantraLabel, tint = BrightGold)
                                 }
                             }
                         }

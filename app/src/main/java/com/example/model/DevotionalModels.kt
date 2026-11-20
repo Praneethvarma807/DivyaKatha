@@ -47,6 +47,7 @@ sealed class AppRoute(val routeId: String) {
     data object DailyPooja : AppRoute("daily_pooja")
     data object AiAssistant : AppRoute("ai_assistant")
     data object TempleExplorer : AppRoute("temple_explorer")
+    data class TempleDetail(val templeId: String) : AppRoute("temple_detail")
     data object KidsMode : AppRoute("kids_mode")
     data object AnimatedStories : AppRoute("animated_stories")
     data object Wallpapers : AppRoute("wallpapers")

@@ -32,7 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -240,7 +240,7 @@ fun AiAssistantScreen(
                                         },
                                         modifier = Modifier.size(40.dp)
                                     ) {
-                                        Icon(Icons.Default.VolumeUp, contentDescription = "వినండి", tint = SaffronOrange, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "వినండి", tint = SaffronOrange, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }

@@ -37,8 +37,8 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.service.LocalAppStrings
 import com.example.ui.components.AnimatedDiyaFlame
 import com.example.ui.components.DevotionalTopBar
 import com.example.ui.components.TempleCard
@@ -131,13 +132,14 @@ fun JapamalaScreen(
         }
     }
 
+    val strings = LocalAppStrings.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .testTag("japamala_screen")
     ) {
         DevotionalTopBar(
-            titleTelugu = "మంత్ర జపమాల",
+            titleTelugu = strings.japamalaLabel,
             subtitleTelugu = "108 పూసల డిజిటల్ జప సాధన",
             onBack = onBack,
             actions = {
@@ -146,7 +148,7 @@ fun JapamalaScreen(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        if (japaState.chantAudioEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                        if (japaState.chantAudioEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                         contentDescription = "మంత్ర ధ్వని",
                         tint = BrightGold
                     )
@@ -412,7 +414,7 @@ fun DailyPoojaScreen(
                             onClick = { viewModel.ttsEngine.speakSingleMantra(activeDeity.mantraTelugu) },
                             colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
                         ) {
-                            Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("మంత్రం వినండి")
                         }
@@ -443,7 +445,7 @@ fun DailyPoojaScreen(
                                 onClick = { viewModel.ttsEngine.speakSingleMantra("${step.titleTelugu}. ${step.slokaTelugu}") },
                                 modifier = Modifier.size(44.dp)
                             ) {
-                                Icon(Icons.Default.VolumeUp, contentDescription = "శ్లోకం వినండి", tint = DeepMaroon)
+                                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "శ్లోకం వినండి", tint = DeepMaroon)
                             }
                         }
                         Spacer(Modifier.height(6.dp))
@@ -480,7 +482,7 @@ fun DailyPoojaScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
                                 ) {
-                                    Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("హారతి పాడండి")
                                 }

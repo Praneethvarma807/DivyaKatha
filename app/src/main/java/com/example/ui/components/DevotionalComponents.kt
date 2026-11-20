@@ -332,7 +332,7 @@ fun DivineParticlesOverlay(modifier: Modifier = Modifier) {
             val seedX = ((i * 73) % 100) / 100f
             val seedY = ((i * 41) % 100) / 100f
             val yFrac = (seedY - phase + 1f) % 1f
-            val xDrift = sin((phase * 2 * PI + i).toDouble()).toFloat() * 18f
+            val xDrift = sin(phase * 2 * PI + i).toFloat() * 18f
             val x = size.width * seedX + xDrift
             val y = size.height * yFrac
             val isPetal = i % 3 == 0

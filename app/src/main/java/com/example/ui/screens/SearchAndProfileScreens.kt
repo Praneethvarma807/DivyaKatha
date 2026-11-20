@@ -49,7 +49,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -344,7 +344,7 @@ fun GlobalSearchScreen(
                             contentPadding = PaddingValues(12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.MenuBook, contentDescription = null, tint = DeepMaroon)
+                                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = DeepMaroon)
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(hit.episode.titleTelugu, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -612,7 +612,7 @@ fun FavoritesScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val icon = when (fav.itemType) {
                                 "story" -> Icons.Default.AutoStories
-                                "episode" -> Icons.Default.MenuBook
+                                "episode" -> Icons.AutoMirrored.Filled.MenuBook
                                 "song" -> Icons.Default.MusicNote
                                 "sloka" -> Icons.Default.SelfImprovement
                                 else -> Icons.Default.Favorite
