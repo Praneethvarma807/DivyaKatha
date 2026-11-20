@@ -1,0 +1,6 @@
+{
+  "name": "Divya Kathalu",
+  "description": "దివ్య కథలు (తెలుగు భక్తి కథలు) — Telugu devotional app with sacred epics, Telugu narration, devotional music, Mantra Japamala, Daily Pooja, Telugu Panchangam, Temple Explorer, Kids Bhakti Mode, and AI Bhakti Assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

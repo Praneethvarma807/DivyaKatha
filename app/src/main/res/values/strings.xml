@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Divya Kathalu</string>
+    <string name="app_title_telugu">దివ్య కథలు</string>
+    <string name="app_subtitle_telugu">తెలుగు భక్తి కథలు</string>
+    <string name="nav_home">హోమ్</string>
+    <string name="nav_stories">కథలు</string>
+    <string name="nav_songs">పాటలు</string>
+    <string name="nav_panchangam">పంచాంగం</string>
+    <string name="nav_profile">ప్రొఫైల్</string>
+    <string name="ai_assistant_name">దివ్య భక్తి సహాయకుడు</string>
+    <string name="notification_channel_name">భక్తి రిమైండర్లు</string>
+    <string name="notification_channel_desc">నిత్య పూజ, మంత్ర జపం, మరియు పండుగ సూచనలు</string>
+</resources>

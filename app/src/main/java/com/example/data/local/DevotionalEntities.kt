@@ -1,0 +1,115 @@
+package com.example.data.local
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "favorites")
+data class FavoriteEntity(
+    @PrimaryKey val itemId: String,
+    val itemType: String, // "story", "song", "wallpaper"
+    val titleTelugu: String,
+    val subtitleTelugu: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "bookmarks")
+data class BookmarkEntity(
+    @PrimaryKey val id: String, // "$storyId:$episodeId"
+    val storyId: String,
+    val chapterId: String,
+    val episodeId: String,
+    val storyTitleTelugu: String,
+    val episodeTitleTelugu: String,
+    val paragraphIndex: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "reading_progress")
+data class ReadingProgressEntity(
+    @PrimaryKey val storyId: String,
+    val chapterId: String,
+    val episodeId: String,
+    val storyTitleTelugu: String,
+    val episodeTitleTelugu: String,
+    val progressPercent: Float,
+    val lastReadAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "audio_progress")
+data class AudioProgressEntity(
+    @PrimaryKey val trackId: String,
+    val itemType: String,
+    val titleTelugu: String,
+    val subtitleTelugu: String,
+    val storyId: String?,
+    val episodeId: String?,
+    val sentenceIndex: Int,
+    val totalSentences: Int,
+    val lastPlayedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "mantra_sessions")
+data class MantraSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val mantraId: String,
+    val mantraNameTelugu: String,
+    val beadCount: Int,
+    val completedMalas: Int,
+    val dateKey: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "quiz_attempts")
+data class QuizAttemptEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val quizId: String,
+    val quizTitleTelugu: String,
+    val score: Int,
+    val totalQuestions: Int,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "downloaded_stories")
+data class DownloadedStoryEntity(
+    @PrimaryKey val storyId: String,
+    val titleTelugu: String,
+    val categoryTitleTelugu: String,
+    val sizeKb: Int,
+    val downloadedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val nameTelugu: String,
+    val songIdsCsv: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "search_history")
+data class SearchHistoryEntity(
+    @PrimaryKey val query: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "user_settings")
+data class UserSettingsEntity(
+    @PrimaryKey val id: Int = 1,
+    val displayName: String = "భక్తుడు (అతిథి)",
+    val fontSizeScale: Float = 1.0f,
+    val ttsSpeed: Float = 1.0f,
+    val ttsVoiceGender: String = "default", // "default", "female", "male"
+    val darkThemeEnabled: Boolean = false,
+    val vibrationEnabled: Boolean = true,
+    val dailyMantraGoal: Int = 108,
+    val morningPoojaReminder: Boolean = true,
+    val eveningPoojaReminder: Boolean = true,
+    val dailyMantraReminder: Boolean = true,
+    val dailyStoryReminder: Boolean = false,
+    val festivalReminder: Boolean = true,
+    val selectedCityId: String = "hyderabad",
+    val kidsParentPin: String = "1080",
+    val readingStreakDays: Int = 1,
+    val chantingStreakDays: Int = 1,
+    val lastActiveDateKey: String = ""
+)

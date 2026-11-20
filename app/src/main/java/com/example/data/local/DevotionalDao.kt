@@ -1,0 +1,98 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DevotionalDao {
+    // Favorites
+    @Query("SELECT * FROM favorites ORDER BY createdAt DESC")
+    fun observeFavorites(): Flow<List<FavoriteEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFavorite(item: FavoriteEntity)
+
+    @Query("DELETE FROM favorites WHERE itemId = :itemId")
+    suspend fun deleteFavorite(itemId: String)
+
+    // Bookmarks
+    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
+    fun observeBookmarks(): Flow<List<BookmarkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBookmark(item: BookmarkEntity)
+
+    @Query("DELETE FROM bookmarks WHERE id = :id")
+    suspend fun deleteBookmark(id: String)
+
+    // Reading Progress
+    @Query("SELECT * FROM reading_progress ORDER BY lastReadAt DESC")
+    fun observeReadingProgress(): Flow<List<ReadingProgressEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReadingProgress(item: ReadingProgressEntity)
+
+    // Audio Progress
+    @Query("SELECT * FROM audio_progress ORDER BY lastPlayedAt DESC")
+    fun observeAudioProgress(): Flow<List<AudioProgressEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAudioProgress(item: AudioProgressEntity)
+
+    // Mantra Sessions
+    @Query("SELECT * FROM mantra_sessions ORDER BY timestamp DESC")
+    fun observeMantraSessions(): Flow<List<MantraSessionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMantraSession(session: MantraSessionEntity)
+
+    // Quiz Attempts
+    @Query("SELECT * FROM quiz_attempts ORDER BY timestamp DESC")
+    fun observeQuizAttempts(): Flow<List<QuizAttemptEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertQuizAttempt(attempt: QuizAttemptEntity)
+
+    // Downloaded Stories (Offline Mode)
+    @Query("SELECT * FROM downloaded_stories ORDER BY downloadedAt DESC")
+    fun observeDownloadedStories(): Flow<List<DownloadedStoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDownloadedStory(story: DownloadedStoryEntity)
+
+    @Query("DELETE FROM downloaded_stories WHERE storyId = :storyId")
+    suspend fun deleteDownloadedStory(storyId: String)
+
+    @Query("DELETE FROM downloaded_stories")
+    suspend fun clearAllDownloads()
+
+    // Playlists
+    @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlaylist(playlist: PlaylistEntity)
+
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    suspend fun deletePlaylist(playlistId: Long)
+
+    // Search History
+    @Query("SELECT * FROM search_history ORDER BY timestamp DESC LIMIT 15")
+    fun observeSearchHistory(): Flow<List<SearchHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSearchQuery(item: SearchHistoryEntity)
+
+    @Query("DELETE FROM search_history")
+    suspend fun clearSearchHistory()
+
+    // User Settings
+    @Query("SELECT * FROM user_settings WHERE id = 1")
+    fun observeSettings(): Flow<UserSettingsEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSettings(settings: UserSettingsEntity)
+}
