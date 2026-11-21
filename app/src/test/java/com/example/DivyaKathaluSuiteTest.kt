@@ -1152,5 +1152,30 @@ class DivyaKathaluSuiteTest {
         assertTrue(restartedAuth.login("lakshmi@example.com", "Govinda@108", rememberMe = true) is AuthResult.Success)
         assertNotNull(restartedAuth.restoreOrRefreshSession())
     }
-}
 
+    // 29. Google Sign-In OAuth Web Client ID resource resolution & parity with Firebase config
+    @Test
+    fun `google web client id resolves cleanly from dedicated resource without colliding with Firebase default_web_client_id`() {
+        val resolvedClientId = AuthService.resolveGoogleWebClientId(context)
+        assertEquals(resolvedClientId.isNotBlank(), AuthService.isGoogleSignInConfigured(context))
+
+        val firebaseDefaultIdRes = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (firebaseDefaultIdRes != 0) {
+            val firebaseDefaultClientId = context.getString(firebaseDefaultIdRes).trim()
+            assertTrue(
+                "Firebase generated default_web_client_id must be a valid Google OAuth client ID",
+                firebaseDefaultClientId.endsWith(".apps.googleusercontent.com")
+            )
+            assertEquals(
+                "Dedicated google_web_client_id resource must match Firebase OAuth Web Client ID (client_type 3)",
+                firebaseDefaultClientId,
+                resolvedClientId
+            )
+            assertTrue("Google Sign-In must report configured when google-services.json provides client_type 3", AuthService.isGoogleSignInConfigured(context))
+        }
+    }
+}

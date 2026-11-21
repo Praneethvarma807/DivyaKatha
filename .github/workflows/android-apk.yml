@@ -289,7 +289,7 @@ jobs:
             *) npx cap sync android ;;
           esac
 
-      - name: Configure Firebase google-services.json from GitHub Secrets (if not committed)
+      - name: Configure and validate Firebase google-services.json
         id: firebase_config
         shell: bash
         env:
@@ -299,22 +299,84 @@ jobs:
         run: |
           set -euo pipefail
           TARGET_PATH="${ANDROID_DIR}/app/google-services.json"
+          BACKUP_PATH="${RUNNER_TEMP}/google-services.json.orig"
           echo "created_temp=false" >> "$GITHUB_OUTPUT"
+          echo "backed_up=false" >> "$GITHUB_OUTPUT"
 
-          if [ -f "$TARGET_PATH" ]; then
-            echo "Using committed Firebase config at ${TARGET_PATH}."
-          elif [ -n "${GOOGLE_SERVICES_JSON_BASE64}" ]; then
+          # Always prefer updated GitHub Secrets over a stale committed file
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64}" ]; then
+            if [ -f "$TARGET_PATH" ]; then
+              cp "$TARGET_PATH" "$BACKUP_PATH"
+              echo "backed_up=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "created_temp=true" >> "$GITHUB_OUTPUT"
+            fi
             mkdir -p "$(dirname "$TARGET_PATH")"
             printf '%s' "${GOOGLE_SERVICES_JSON_BASE64}" | tr -d '\r\n' | base64 --decode > "$TARGET_PATH"
-            echo "created_temp=true" >> "$GITHUB_OUTPUT"
-            echo "Restored ${TARGET_PATH} from GOOGLE_SERVICES_JSON_BASE64 secret."
+            echo "Applied ${TARGET_PATH} from GOOGLE_SERVICES_JSON_BASE64 secret."
           elif [ -n "${GOOGLE_SERVICES_JSON}" ]; then
+            if [ -f "$TARGET_PATH" ]; then
+              cp "$TARGET_PATH" "$BACKUP_PATH"
+              echo "backed_up=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "created_temp=true" >> "$GITHUB_OUTPUT"
+            fi
             mkdir -p "$(dirname "$TARGET_PATH")"
             printf '%s' "${GOOGLE_SERVICES_JSON}" > "$TARGET_PATH"
-            echo "created_temp=true" >> "$GITHUB_OUTPUT"
-            echo "Restored ${TARGET_PATH} from GOOGLE_SERVICES_JSON secret."
+            echo "Applied ${TARGET_PATH} from GOOGLE_SERVICES_JSON secret."
+          elif [ -f "$TARGET_PATH" ]; then
+            echo "Using committed Firebase config at ${TARGET_PATH}."
           else
-            echo "No Firebase google-services.json committed or provided in secrets; continuing without Firebase config."
+            echo "::warning::No app/google-services.json found in repository or GitHub Secrets (GOOGLE_SERVICES_JSON_BASE64 / GOOGLE_SERVICES_JSON). Google Sign-In will require GOOGLE_WEB_CLIENT_ID secret or google-services.json."
+          fi
+
+          if [ -f "$TARGET_PATH" ]; then
+            python3 - "$TARGET_PATH" "${ANDROID_DIR}/app/build.gradle.kts" <<'PY'
+          import json, re, sys
+          gs_path, gradle_path = sys.argv[1], sys.argv[2]
+          try:
+              with open(gs_path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception as exc:
+              print(f"::error::Invalid JSON in {gs_path}: {exc}")
+              sys.exit(1)
+
+          app_id = ""
+          try:
+              with open(gradle_path, "r", encoding="utf-8") as f:
+                  m = re.search(r'applicationId\s*=\s*"([^"]+)"', f.read())
+                  if m:
+                      app_id = m.group(1)
+          except Exception:
+              pass
+
+          clients = data.get("client", [])
+          matched = None
+          for c in clients:
+              pkg = ((c.get("client_info") or {}).get("android_client_info") or {}).get("package_name", "")
+              if app_id and pkg == app_id:
+                  matched = c
+                  break
+          if matched is None and clients:
+              matched = clients[0]
+
+          if matched is None:
+              print("::error::google-services.json does not contain any Android client entries.")
+              sys.exit(1)
+
+          pkg_name = ((matched.get("client_info") or {}).get("android_client_info") or {}).get("package_name", "")
+          if app_id and pkg_name != app_id:
+              print(f"::error::google-services.json package_name ({pkg_name}) does not match applicationId ({app_id}).")
+              sys.exit(1)
+
+          oauth_clients = matched.get("oauth_client") or []
+          other_clients = (((matched.get("services") or {}).get("appinvite_service") or {}).get("other_platform_oauth_client") or [])
+          has_web_client = any(c.get("client_type") == 3 and c.get("client_id") for c in (oauth_clients + other_clients))
+
+          print(f"Verified google-services.json package_name={pkg_name}, web_oauth_client_present={has_web_client}")
+          if not has_web_client:
+              print("::warning::google-services.json has no OAuth Web Client ID (client_type: 3). Enable Google Sign-In in Firebase Console and update GOOGLE_SERVICES_JSON_BASE64 or set GOOGLE_WEB_CLIENT_ID secret.")
+          PY
           fi
 
       - name: Prepare Android Debug Keystore
@@ -349,14 +411,15 @@ jobs:
         shell: bash
         env:
           ANDROID_DIR: ${{ steps.layout.outputs.android_dir }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           cd "${ANDROID_DIR}"
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --stacktrace
+            ./gradlew :app:processDebugGoogleServices :app:assembleDebug --stacktrace
           else
-            gradle :app:assembleDebug --stacktrace
+            gradle :app:processDebugGoogleServices :app:assembleDebug --stacktrace
           fi
 
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
@@ -452,6 +515,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           cd "${ANDROID_DIR}"
@@ -508,6 +572,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           cd "${ANDROID_DIR}"
@@ -586,8 +651,11 @@ jobs:
         env:
           ANDROID_DIR: ${{ steps.layout.outputs.android_dir }}
           CREATED_FIREBASE: ${{ steps.firebase_config.outputs.created_temp }}
+          BACKED_UP_FIREBASE: ${{ steps.firebase_config.outputs.backed_up }}
         run: |
           rm -f "${RUNNER_TEMP}/divya-kathalu-release.jks"
-          if [ "${CREATED_FIREBASE}" = "true" ]; then
+          if [ "${BACKED_UP_FIREBASE}" = "true" ] && [ -f "${RUNNER_TEMP}/google-services.json.orig" ]; then
+            mv -f "${RUNNER_TEMP}/google-services.json.orig" "${ANDROID_DIR}/app/google-services.json"
+          elif [ "${CREATED_FIREBASE}" = "true" ]; then
             rm -f "${ANDROID_DIR}/app/google-services.json"
           fi

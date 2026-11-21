@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import groovy.json.JsonSlurper
 
 plugins {
   alias(libs.plugins.android.application)
@@ -6,6 +7,63 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+}
+
+fun resolveGoogleWebClientId(targetPackageName: String): String {
+  val googleServicesText = providers
+    .fileContents(layout.projectDirectory.file("google-services.json"))
+    .asText
+    .orNull
+    ?.trim()
+
+  if (!googleServicesText.isNullOrEmpty()) {
+    try {
+      val root = JsonSlurper().parseText(googleServicesText) as? Map<*, *>
+      val clients = root?.get("client") as? List<*>
+      val matchedClient = clients
+        ?.filterIsInstance<Map<*, *>>()
+        ?.firstOrNull { client ->
+          val clientInfo = client["client_info"] as? Map<*, *>
+          val androidInfo = clientInfo?.get("android_client_info") as? Map<*, *>
+          (androidInfo?.get("package_name") as? String) == targetPackageName
+        }
+        ?: clients?.filterIsInstance<Map<*, *>>()?.firstOrNull()
+
+      val directWebClientId = (matchedClient?.get("oauth_client") as? List<*>)
+        ?.filterIsInstance<Map<*, *>>()
+        ?.firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }
+        ?.get("client_id") as? String
+
+      if (!directWebClientId.isNullOrBlank()) {
+        return directWebClientId.trim()
+      }
+
+      val services = matchedClient?.get("services") as? Map<*, *>
+      val appInvite = services?.get("appinvite_service") as? Map<*, *>
+      val otherWebClientId = (appInvite?.get("other_platform_oauth_client") as? List<*>)
+        ?.filterIsInstance<Map<*, *>>()
+        ?.firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }
+        ?.get("client_id") as? String
+
+      if (!otherWebClientId.isNullOrBlank()) {
+        return otherWebClientId.trim()
+      }
+    } catch (e: Exception) {
+      logger.warn("Unable to parse OAuth Web Client ID from app/google-services.json: ${e.message}")
+    }
+  }
+
+  val configuredFromProperty = providers.gradleProperty("GOOGLE_WEB_CLIENT_ID").orNull?.trim()
+  if (!configuredFromProperty.isNullOrEmpty()) {
+    return configuredFromProperty
+  }
+
+  val configuredFromEnv = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull?.trim()
+  if (!configuredFromEnv.isNullOrEmpty()) {
+    return configuredFromEnv
+  }
+
+  return ""
 }
 
 android {
@@ -20,6 +78,9 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val resolvedWebClientId = resolveGoogleWebClientId(applicationId!!)
+    resValue("string", "google_web_client_id", resolvedWebClientId)
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -62,6 +123,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {

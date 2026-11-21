@@ -61,7 +61,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
 import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.service.AuthService
@@ -115,11 +114,7 @@ fun LoginScreen(
     var loginSucceeded by remember { mutableStateOf(false) }
 
     val googleConfigured = remember(context) {
-        try {
-            context.getString(R.string.default_web_client_id).isNotBlank()
-        } catch (_: Exception) {
-            false
-        }
+        AuthService.isGoogleSignInConfigured(context)
     }
 
     AuthLayout(
@@ -357,11 +352,7 @@ fun RegisterScreen(
 
     val strength = remember(password) { AuthService.evaluatePasswordStrength(password) }
     val googleConfigured = remember(context) {
-        try {
-            context.getString(R.string.default_web_client_id).isNotBlank()
-        } catch (_: Exception) {
-            false
-        }
+        AuthService.isGoogleSignInConfigured(context)
     }
 
     AuthLayout(

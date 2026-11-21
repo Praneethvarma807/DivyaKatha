@@ -508,6 +508,20 @@ class AuthService(private val dao: DevotionalDao) {
         }
 
         /**
+         * Resolves the OAuth 2.0 Web Client ID (client_type 3) from the build-generated
+         * `google_web_client_id` resource (sourced from `app/google-services.json` or secure CI
+         * configuration without colliding with Firebase's `default_web_client_id` resource).
+         */
+        fun resolveGoogleWebClientId(context: Context): String {
+            return runCatching {
+                context.getString(R.string.google_web_client_id).trim()
+            }.getOrDefault("")
+        }
+
+        fun isGoogleSignInConfigured(context: Context): Boolean =
+            resolveGoogleWebClientId(context).isNotBlank()
+
+        /**
          * Interactive Google Sign-In using Jetpack Credential Manager (GetSignInWithGoogleOption)
          * and Firebase Authentication. Uses strictly one option per GetCredentialRequest.
          */
@@ -516,14 +530,12 @@ class AuthService(private val dao: DevotionalDao) {
             preferredLanguageCode: String,
             darkThemeEnabled: Boolean
         ): Result<Triple<String, String, String>> {
-            val clientId = try {
-                context.getString(R.string.default_web_client_id)
-            } catch (e: Exception) {
-                Log.e(TAG, "Google Sign-In client ID missing", e)
-                return Result.failure(IllegalStateException("Google Sign-In is not configured on this build."))
-            }
+            val clientId = resolveGoogleWebClientId(context)
             if (clientId.isBlank()) {
-                return Result.failure(IllegalStateException("Google Sign-In client ID is empty."))
+                Log.e(TAG, "Google Sign-In Web Client ID (client_type 3) is not configured.")
+                return Result.failure(
+                    IllegalStateException("Google Sign-In is not configured on this build.")
+                )
             }
             val activity = context as? Activity
                 ?: return Result.failure(IllegalStateException("Google Sign-In requires an active screen."))
