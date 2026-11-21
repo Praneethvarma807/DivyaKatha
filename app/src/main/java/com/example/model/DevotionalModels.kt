@@ -17,7 +17,7 @@ enum class AppLanguage(
 
     companion object {
         fun fromCode(code: String?): AppLanguage =
-            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: TELUGU
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: ENGLISH
     }
 }
 
@@ -49,11 +49,22 @@ sealed class AppRoute(val routeId: String) {
     data object TempleExplorer : AppRoute("temple_explorer")
     data class TempleDetail(val templeId: String) : AppRoute("temple_detail")
     data object KidsMode : AppRoute("kids_mode")
-    data object AnimatedStories : AppRoute("animated_stories")
+    data object DrushyaKathaluList : AppRoute("drushya_kathalu_list")
+    data class AnimatedStories(val initialStoryId: String? = null) : AppRoute("animated_stories")
+    data object BhaktiSevaluList : AppRoute("bhakti_sevalu_list")
+    data class BhaktiSevaDetail(val sevaId: String) : AppRoute("bhakti_seva_detail")
+    data class DeityGallery(val initialDeityKey: String? = null) : AppRoute("deity_gallery")
     data object Wallpapers : AppRoute("wallpapers")
     data object Quizzes : AppRoute("quizzes")
     data object PrayerJournal : AppRoute("prayer_journal")
     data object VrathamTracker : AppRoute("vratham_tracker")
+    data class Login(val prefilledIdentifier: String = "") : AppRoute("login")
+    data object Register : AppRoute("register")
+    data class ForgotPassword(val prefilledIdentifier: String = "") : AppRoute("forgot_password")
+    data object BhakthiAll : AppRoute("bhakthi_all")
+    data class BhakthiDetail(val itemId: String) : AppRoute("bhakthi_detail")
+    data object SadhanaiAll : AppRoute("sadhanai_all")
+    data class SadhanaiDetail(val activityId: String) : AppRoute("sadhanai_detail")
 }
 
 data class StoryCategory(
@@ -111,18 +122,22 @@ data class Story(
     val relatedStoryIds: List<String> = emptyList()
 )
 
-enum class SongCategory(val titleTelugu: String, val titleEnglish: String) {
-    ALL("అన్నీ", "All"),
-    ANNAMAYYA("అన్నమయ్య కీర్తనలు", "Annamayya Keerthanas"),
-    TYAGARAJA("త్యాగరాజ కీర్తనలు", "Tyagaraja Krithis"),
-    BHAJANS("తెలుగు భజనలు", "Telugu Bhajans"),
-    SUPRABHATAM("సుప్రభాతం", "Suprabhatam"),
-    RAMA("శ్రీరామ గీతాలు", "Sri Rama Songs"),
-    KRISHNA("శ్రీకృష్ణ గీతాలు", "Sri Krishna Songs"),
-    SHIVA("శివ స్తోత్రాలు", "Shiva Stotrams"),
-    HANUMAN("హనుమాన్ గీతాలు", "Hanuman Songs"),
-    DEVI("దేవీ స్తుతులు", "Devi Stutis"),
-    INSTRUMENTAL("వాయిద్య భక్తి", "Instrumental Devotional")
+enum class SongCategory(val titleTelugu: String, val titleEnglish: String, val deityKey: String = "") {
+    ALL("అన్నీ", "All", ""),
+    HANUMAN("హనుమాన్ గీతాలు", "Hanuman Songs", "hanuman"),
+    SHIVA("శివ స్తోత్రాలు", "Shiva Songs", "shiva"),
+    KRISHNA("శ్రీకృష్ణ గీతాలు", "Krishna Songs", "krishna"),
+    RAMA("శ్రీరామ గీతాలు", "Rama Songs", "rama"),
+    GANESHA("గణేశ గీతాలు", "Ganesha Songs", "ganesha"),
+    VENKATESWARA("వేంకటేశ్వర గీతాలు", "Venkateswara Songs", "venkateswara"),
+    DEVI("దుర్గా & లక్ష్మీ స్తుతులు", "Durga & Lakshmi Songs", "durga"),
+    SARASWATI("సరస్వతీ స్తుతులు", "Saraswati Songs", "saraswati"),
+    SAI_BABA("సాయిబాబా భజనలు", "Sai Baba Songs", "sai"),
+    ANNAMAYYA("అన్నమయ్య కీర్తనలు", "Annamayya Keerthanas", "venkateswara"),
+    TYAGARAJA("త్యాగరాజ కీర్తనలు", "Tyagaraja Krithis", "rama"),
+    BHAJANS("తెలుగు భజనలు", "Telugu Bhajans", ""),
+    SUPRABHATAM("సుప్రభాతం", "Suprabhatam", "venkateswara"),
+    INSTRUMENTAL("వాయిద్య భక్తి", "Instrumental Devotional", "")
 }
 
 data class DevotionalSong(
@@ -171,7 +186,48 @@ data class PoojaDeity(
     val eveningSteps: List<PoojaStep>,
     val dailySlokas: List<String>,
     val aartiTelugu: List<String>,
-    @DrawableRes val imageRes: Int
+    @DrawableRes val imageRes: Int,
+    val deityKey: String = ""
+)
+
+data class BhaktiSevaItem(
+    val id: String,
+    val titleTelugu: String,
+    val titleEnglish: String,
+    val categoryTelugu: String,
+    val deityKey: String,
+    val deityDisplayTelugu: String,
+    val shortDescriptionTelugu: String,
+    val completeExplanationTelugu: String,
+    val requiredMaterialsTelugu: List<String>,
+    val stepsTelugu: List<String>,
+    val mantrasTelugu: List<String>,
+    val bestTimeTelugu: String,
+    @DrawableRes val imageRes: Int,
+    val relatedStoryIds: List<String> = emptyList(),
+    val relatedSongIds: List<String> = emptyList(),
+    val searchKeywords: List<String> = emptyList()
+)
+
+data class DeityGallerySection(
+    val deityKey: String,
+    val nameTelugu: String,
+    val nameEnglish: String,
+    val mantraTelugu: String,
+    val descriptionTelugu: String,
+    @DrawableRes val primaryImageRes: Int,
+    val relatedStoryIds: List<String> = emptyList()
+)
+
+data class DeityGalleryImage(
+    val id: String,
+    val deityKey: String,
+    val deityNameTelugu: String,
+    val titleTelugu: String,
+    val captionTelugu: String,
+    val resolutionLabel: String,
+    @DrawableRes val imageRes: Int,
+    val attributionNote: String = "Divya Kathalu Original Devotional Artwork"
 )
 
 data class PanchangamCity(
@@ -232,7 +288,16 @@ data class TempleItem(
     val latitude: Double,
     val longitude: Double,
     val searchKeywords: List<String>,
-    @DrawableRes val imageRes: Int
+    @DrawableRes val imageRes: Int,
+    val stateEnglish: String = "",
+    val deityKey: String = "",
+    val religiousSignificanceTelugu: String = "",
+    val architectureSummaryTelugu: String = "",
+    val sevaDetailsTelugu: String = "",
+    val officialWebsite: String = "",
+    val isFamous: Boolean = true,
+    val relatedStoryIds: List<String> = emptyList(),
+    val relatedSongIds: List<String> = emptyList()
 )
 
 data class WallpaperItem(
@@ -241,7 +306,10 @@ data class WallpaperItem(
     val categoryTelugu: String,
     val blessingQuoteTelugu: String,
     @DrawableRes val imageRes: Int,
-    val isDailyFeatured: Boolean = false
+    val isDailyFeatured: Boolean = false,
+    val deityKey: String = "",
+    val resolutionLabel: String = "1080p HD",
+    val searchKeywords: List<String> = emptyList()
 )
 
 data class QuizQuestion(
@@ -273,7 +341,13 @@ data class AnimatedStory(
     val titleTelugu: String,
     val categoryTelugu: String,
     @DrawableRes val imageRes: Int,
-    val scenes: List<AnimatedScene>
+    val scenes: List<AnimatedScene>,
+    val deityKey: String = "",
+    val deityDisplayTelugu: String = "",
+    val descriptionTelugu: String = "",
+    val moralTelugu: String = "",
+    val relatedStoryId: String? = null,
+    val searchKeywords: List<String> = emptyList()
 )
 
 data class AiChatMessage(
@@ -301,7 +375,7 @@ data class StoryNarrationTrack(
 
 data class AudioPlaybackTrack(
     val id: String,
-    val itemType: String, // "story", "mantra", "animated"
+    val itemType: String, // "story", "balala_bhakti", "drushya_katha", "bhakti_seva", "temple", "mantra"
     val titleTelugu: String,
     val subtitleTelugu: String,
     val sentences: List<String>,

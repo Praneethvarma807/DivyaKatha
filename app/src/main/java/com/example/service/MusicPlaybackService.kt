@@ -131,7 +131,9 @@ class MusicPlaybackService(
         val idx = effectiveQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         val source = resolvedAudioSource(song)
 
-        // Always stop & detach previous playback instance first to prevent overlapping audio
+        // Always stop & detach previous playback instance first AND notify coordinator
+        // so any currently playing/loading story narration stops immediately.
+        onWillStartPlayback()
         releaseMediaPlayerOnly()
 
         if (source.isNullOrBlank()) {
@@ -155,8 +157,6 @@ class MusicPlaybackService(
             return
         }
 
-        // Notify coordinator so StoryNarrationService pauses before music begins
-        onWillStartPlayback()
         requestAudioFocus()
         registerNoisyReceiver()
 

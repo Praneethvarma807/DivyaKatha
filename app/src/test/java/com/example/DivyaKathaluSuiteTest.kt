@@ -3,7 +3,12 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.BhakthiCategory
+import com.example.data.BhakthiSadhanaiCatalog
+import com.example.data.DeityGalleryCatalog
 import com.example.data.DevotionalRepository
+import com.example.data.SadhanaiCategory
+import com.example.data.SadhanaiPracticeType
 import com.example.data.StoryCatalogExpanded
 import com.example.data.local.DivyaKathaluDatabase
 import com.example.data.local.PrayerJournalEntryEntity
@@ -12,10 +17,17 @@ import com.example.data.local.VrathamRecordEntity
 import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.model.AudioPlaybackTrack
+import com.example.model.SongCategory
+import com.example.service.ActiveAudioChannel
+import com.example.service.AuthResult
+import com.example.service.AuthService
+import com.example.service.GlobalAudioController
+import com.example.service.GlobalAudioStatus
 import com.example.service.LanguageService
 import com.example.service.MultilingualSearchService
 import com.example.service.MusicPlaybackService
 import com.example.service.MusicRepeatMode
+import com.example.service.PasswordStrength
 import com.example.service.RecommendationService
 import com.example.service.StoryNarrationService
 import com.example.service.StoryPlaybackStatus
@@ -73,11 +85,16 @@ class DivyaKathaluSuiteTest {
         assertEquals(6, AppLanguage.entries.size)
         assertTrue("Expected distinct localized Home labels", navHomes.size >= 5)
 
-        // Persist language change to Room and verify readback
+        // Persist language change to Room and verify readback (English is the default)
         val initial = repository.userSettings.first()
-        assertEquals("te", initial.selectedLanguageCode)
+        assertEquals("en", initial.selectedLanguageCode)
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromCode(null))
 
-        repository.updateSelectedLanguage(initial, AppLanguage.HINDI)
+        repository.updateSelectedLanguage(initial, AppLanguage.TELUGU)
+        val afterTelugu = repository.userSettings.first()
+        assertEquals("te", afterTelugu.selectedLanguageCode)
+
+        repository.updateSelectedLanguage(afterTelugu, AppLanguage.HINDI)
         val afterHindi = repository.userSettings.first()
         assertEquals("hi", afterHindi.selectedLanguageCode)
 
@@ -308,16 +325,17 @@ class DivyaKathaluSuiteTest {
         assertEquals(setOf("story", "episode", "song", "sloka"), favs.map { it.itemType }.toSet())
     }
 
-    // 7. Zero Firebase Authentication Verification
+    // 7. Authentication Password Strength & Validation Rules Verification
     @Test
-    fun `firebase authentication SDK is completely absent from runtime classpath`() {
-        val firebaseAuthPresent = try {
-            Class.forName("com.google.firebase.auth.FirebaseAuth")
-            true
-        } catch (_: ClassNotFoundException) {
-            false
-        }
-        assertFalse("FirebaseAuth must NOT be bundled or present in the application", firebaseAuthPresent)
+    fun `password strength evaluator and input validators enforce security rules`() {
+        assertEquals(PasswordStrength.WEAK, AuthService.evaluatePasswordStrength("12345"))
+        assertEquals(PasswordStrength.MEDIUM, AuthService.evaluatePasswordStrength("bhakti123"))
+        assertEquals(PasswordStrength.STRONG, AuthService.evaluatePasswordStrength("Divya@2026!"))
+        assertTrue(AuthService.isValidEmail("devotee@divyakathalu.in"))
+        assertFalse(AuthService.isValidEmail("invalid-email"))
+        assertEquals("9876543210", AuthService.normalizeMobile("+91 98765-43210"))
+        assertTrue(AuthService.isValidMobile("9876543210"))
+        assertFalse(AuthService.isValidMobile("12345"))
     }
 
     // 8. TempleDetail Route & Repository Temple Lookup Verification
@@ -492,17 +510,17 @@ class DivyaKathaluSuiteTest {
     @Test
     fun `changing UI language does not overwrite narration language setting`() = runBlocking {
         val initial = repository.userSettings.first()
-        assertEquals("te", initial.selectedLanguageCode)
+        assertEquals("en", initial.selectedLanguageCode)
         assertEquals("te", initial.narrationLanguageCode)
 
-        repository.updateSelectedLanguage(initial, AppLanguage.ENGLISH)
+        repository.updateSelectedLanguage(initial, AppLanguage.TELUGU)
         val afterUiChange = repository.userSettings.first()
-        assertEquals("en", afterUiChange.selectedLanguageCode)
+        assertEquals("te", afterUiChange.selectedLanguageCode)
         assertEquals("te", afterUiChange.narrationLanguageCode)
 
         repository.updateNarrationLanguage(afterUiChange, AppLanguage.ENGLISH)
         val afterNarrationChange = repository.userSettings.first()
-        assertEquals("en", afterNarrationChange.selectedLanguageCode)
+        assertEquals("te", afterNarrationChange.selectedLanguageCode)
         assertEquals("en", afterNarrationChange.narrationLanguageCode)
     }
 
@@ -556,4 +574,583 @@ class DivyaKathaluSuiteTest {
         assertTrue(repository.readingProgress.first().isEmpty())
         assertTrue(repository.audioProgress.first().isEmpty())
     }
+
+    // 14. Centralized GlobalAudioController: Strict Single-Audio Switching Across All Modules
+    @Test
+    fun `global audio controller stops previous audio immediately across stories drushya bhakti sevalu and songs`() {
+        val controller = GlobalAudioController(context = context)
+        try {
+            val ramayanam = repository.getStoryById("story_ramayanam")!!
+            val bhagavatam = repository.getStoryById("story_bhagavatam")!!
+            val balala = repository.balalaBhaktiStories.first()
+            val drushya = repository.animatedStories.first()
+            val seva = repository.bhaktiSevalu.first()
+            val song = repository.songs.first()
+
+            fun trackOf(id: String, type: String, title: String, lines: List<String>, img: Int) = AudioPlaybackTrack(
+                id = id,
+                itemType = type,
+                titleTelugu = title,
+                subtitleTelugu = type,
+                sentences = lines,
+                imageRes = img,
+                storyId = id,
+                episodeId = "ep1"
+            )
+
+            // 1. Play Ramayanam
+            val t1 = trackOf("ram_1", "story", ramayanam.titleTelugu, ramayanam.chapters.first().episodes.first().paragraphsTelugu, ramayanam.imageRes)
+            controller.playNarrationTrack(t1)
+            assertEquals("ram_1", controller.storyNarrationService.state.value.currentTrack?.id)
+            val s1 = controller.storyNarrationService.state.value.playbackSessionId
+
+            // 2. Switch directly to Bhagavatam
+            val t2 = trackOf("bhag_1", "story", bhagavatam.titleTelugu, bhagavatam.chapters.first().episodes.first().paragraphsTelugu, bhagavatam.imageRes)
+            controller.playNarrationTrack(t2)
+            assertEquals("bhag_1", controller.storyNarrationService.state.value.currentTrack?.id)
+            assertTrue(controller.storyNarrationService.state.value.playbackSessionId > s1)
+            assertEquals(0, controller.storyNarrationService.state.value.currentSentenceIndex)
+
+            // 3. Switch directly to Balala Bhakti
+            val t3 = trackOf("balala_1", "balala_bhakti", balala.titleTelugu, balala.chapters.first().episodes.first().paragraphsTelugu, balala.imageRes)
+            controller.playNarrationTrack(t3)
+            assertEquals("balala_1", controller.storyNarrationService.state.value.currentTrack?.id)
+
+            // 4. Switch directly to Drushya Katha
+            val t4 = trackOf("drushya_1", "drushya_katha", drushya.titleTelugu, drushya.scenes.map { it.narrationTelugu }, drushya.imageRes)
+            controller.playNarrationTrack(t4)
+            assertEquals("drushya_1", controller.storyNarrationService.state.value.currentTrack?.id)
+
+            // 5. Switch directly to Bhakti Seva
+            val t5 = trackOf("seva_1", "bhakti_seva", seva.titleTelugu, seva.stepsTelugu, seva.imageRes)
+            controller.playNarrationTrack(t5)
+            assertEquals("seva_1", controller.storyNarrationService.state.value.currentTrack?.id)
+
+            // 6. Switch to Devotional Song (even without attached MP3, MUST immediately stop active story narration!)
+            controller.playSong(song, repository.songs)
+            assertFalse("Story narration must stop immediately when a song is selected", controller.storyNarrationService.state.value.isPlaying)
+            assertEquals(StoryPlaybackStatus.IDLE, controller.storyNarrationService.state.value.playbackStatus)
+            assertEquals(song.id, controller.musicService.state.value.currentSong?.id)
+            assertTrue("Song without audioUrl must report unavailable honestly", controller.musicService.state.value.isAudioUnavailable)
+
+            // 7. Switch back to Ramayanam from Song -> Music must stop immediately
+            controller.playNarrationTrack(t1)
+            assertEquals("ram_1", controller.storyNarrationService.state.value.currentTrack?.id)
+            assertFalse(controller.musicService.state.value.isPlaying)
+
+            // 8. StopAll clears active playback cleanly
+            controller.stopAll()
+            assertFalse(controller.storyNarrationService.state.value.isPlaying)
+            assertFalse(controller.musicService.state.value.isPlaying)
+            assertEquals(ActiveAudioChannel.NONE, controller.globalState.value.activeChannel)
+            assertEquals(GlobalAudioStatus.IDLE, controller.globalState.value.status)
+        } finally {
+            controller.release()
+        }
+    }
+
+    // 15. Balala Bhakti: 12 Full-Length Children's Stories Verification
+    @Test
+    fun `balala bhakti contains 12 complete stories with full paragraphs moral and valid deity artwork`() {
+        val balala = repository.balalaBhaktiStories
+        assertEquals("Balala Bhakti must contain exactly 12 stories", 12, balala.size)
+        assertEquals("All 12 Balala Bhakti story IDs must be unique", 12, balala.map { it.id }.toSet().size)
+
+        balala.forEach { story ->
+            assertEquals("cat_balala_bhakti", story.categoryId)
+            assertTrue("${story.id} must be kids-friendly", story.isKidsFriendly)
+            assertTrue("${story.id} must have non-zero imageRes", story.imageRes != 0)
+            val ep = story.chapters.first().episodes.first()
+            assertTrue("${story.id} must have at least 5 full Telugu paragraphs (not a short summary)", ep.paragraphsTelugu.size >= 5)
+            assertTrue("${story.id} must have at least 5 full English paragraphs", ep.paragraphsEnglish.size >= 5)
+            assertTrue("${story.id} must have a non-blank moral", ep.moralTelugu.isNotBlank())
+        }
+    }
+
+    // 16. Drushya Kathalu (10), Bhakthi Sevalu (12), and Devotional Songs (18 across all categories)
+    @Test
+    fun `drushya kathalu bhakti sevalu and devotional songs catalogs are complete`() {
+        val drushya = repository.animatedStories
+        assertTrue("Drushya Kathalu must contain at least 10 visual stories", drushya.size >= 10)
+        assertEquals(drushya.size, drushya.map { it.id }.toSet().size)
+        drushya.forEach { story ->
+            assertTrue("${story.id} must have at least 4 scenes", story.scenes.size >= 4)
+            assertTrue("${story.id} must have valid imageRes", story.imageRes != 0)
+            assertNotNull(repository.getAnimatedStoryById(story.id))
+        }
+
+        val sevalu = repository.bhaktiSevalu
+        assertTrue("Bhakti Sevalu must contain at least 12 complete services", sevalu.size >= 12)
+        assertEquals(sevalu.size, sevalu.map { it.id }.toSet().size)
+        sevalu.forEach { seva ->
+            assertTrue("${seva.id} must include required materials", seva.requiredMaterialsTelugu.isNotEmpty())
+            assertTrue("${seva.id} must include step-by-step instructions", seva.stepsTelugu.size >= 4)
+            assertTrue("${seva.id} must include mantras", seva.mantrasTelugu.isNotEmpty())
+            assertTrue("${seva.id} must include best time", seva.bestTimeTelugu.isNotBlank())
+            assertNotNull(repository.getBhaktiSevaById(seva.id))
+        }
+
+        val songs = repository.songs
+        assertTrue("Devotional songs catalog must contain at least 18 songs", songs.size >= 18)
+        assertEquals(songs.size, songs.map { it.id }.toSet().size)
+        val coveredCategories = songs.map { it.category }.toSet()
+        SongCategory.entries.filter { it != SongCategory.ALL }.forEach { expectedCat ->
+            assertTrue("Songs catalog must cover category $expectedCat", expectedCat in coveredCategories)
+        }
+    }
+
+    // 17. Expanded Pan-India Sacred Temples Directory (31 Verified Temples & Legacy Compatibility)
+    @Test
+    fun `pan india temple directory contains 31 verified temples across major Indian states`() {
+        val temples = repository.temples
+        assertEquals("Pan-India temple directory must contain 31 temples", 31, temples.size)
+        assertEquals(31, temples.map { it.id }.toSet().size)
+
+        val states = temples.map { it.stateEnglish }.toSet()
+        listOf(
+            "Andhra Pradesh",
+            "Telangana",
+            "Tamil Nadu",
+            "Karnataka",
+            "Kerala",
+            "Maharashtra",
+            "Uttar Pradesh",
+            "Gujarat",
+            "Rajasthan",
+            "Uttarakhand"
+        ).forEach { expectedState ->
+            assertTrue("Expected state $expectedState in temple directory", expectedState in states)
+        }
+
+        // Verify iconic temples are present
+        val ids = temples.map { it.id }.toSet()
+        listOf(
+            "tirumala_venkateswara",
+            "srisailam_mallikarjuna",
+            "vijayawada_kanaka_durga",
+            "simhachalam_narasimha",
+            "annavaram_satyanarayana",
+            "yadadri_lakshmi_narasimha",
+            "bhadrachalam_sitaramachandra",
+            "vemulawada_rajarajeswara",
+            "ramappa_rudreswara",
+            "varanasi_kashi_vishwanath",
+            "somnath_jyotirlinga",
+            "kedarnath_temple",
+            "badrinath_temple",
+            "madurai_meenakshi",
+            "rameswaram_ramanathaswamy",
+            "guruvayur_sri_krishna",
+            "udupi_sri_krishna"
+        ).forEach { id ->
+            assertTrue("Missing expected sacred temple $id", id in ids)
+            assertNotNull("TempleRecord must resolve for $id", repository.getTempleRecordById(id))
+        }
+
+        // Verify legacy ID compatibility (e.g. temple_tirumala -> tirumala_venkateswara)
+        val legacyResolved = repository.getTempleById("temple_tirumala")
+        assertNotNull("Legacy temple_tirumala ID must resolve", legacyResolved)
+        assertEquals("tirumala_venkateswara", legacyResolved?.id)
+    }
+
+    // 18. Strict Deity-Wise Image Gallery & HD Wallpapers Accuracy (Zero Cross-Deity Mismatches)
+    @Test
+    fun `deity gallery and HD wallpapers enforce strict deity to image drawable accuracy`() {
+        val requiredDeities = listOf(
+            "hanuman", "shiva", "krishna", "rama", "ganesha",
+            "durga", "lakshmi", "saraswati", "venkateswara"
+        )
+        assertEquals(requiredDeities.size, repository.deityGallerySections.size)
+
+        requiredDeities.forEach { deityKey ->
+            val expectedDrawable = DeityGalleryCatalog.drawableForDeity(deityKey)
+            val section = repository.deityGallerySections.find { it.deityKey == deityKey }
+            assertNotNull("Gallery section missing for $deityKey", section)
+            assertEquals("Section primary image mismatch for $deityKey", expectedDrawable, section!!.primaryImageRes)
+
+            val images = repository.getGalleryImagesForDeity(deityKey)
+            assertTrue("Gallery for $deityKey must have at least 3 images", images.size >= 3)
+            images.forEach { img ->
+                assertEquals("Gallery image deityKey mismatch", deityKey, img.deityKey)
+                assertEquals("STRICT DEITY ACCURACY VIOLATION for ${img.id}", expectedDrawable, img.imageRes)
+            }
+        }
+
+        // Verify all 12 HD wallpapers match their declared deity drawable
+        val wallpapers = repository.wallpapers
+        assertTrue("HD Wallpapers catalog must have at least 12 wallpapers", wallpapers.size >= 12)
+        wallpapers.forEach { wp ->
+            if (wp.deityKey in requiredDeities) {
+                val expected = DeityGalleryCatalog.drawableForDeity(wp.deityKey)
+                assertEquals("Wallpaper ${wp.id} must use exact drawable for ${wp.deityKey}", expected, wp.imageRes)
+            }
+        }
+    }
+
+    // 19. Room v5 Persistence: Downloaded Wallpapers, Recently Played, and Preferred Deity
+    @Test
+    fun `room v5 persists downloaded wallpapers recently played and preferred deity cleanly`() = runBlocking {
+        // Downloaded wallpaper round-trip
+        repository.recordDownloadedWallpaper(
+            wallpaperId = "wp_hanuman_hd",
+            titleTelugu = "వీర హనుమాన్ HD",
+            deityKey = "hanuman",
+            imageRes = R.drawable.img_deity_hanuman_1795255342124,
+            savedUri = "content://media/external/images/media/108"
+        )
+        val savedWps = repository.downloadedWallpapers.first()
+        assertEquals(1, savedWps.size)
+        assertEquals("wp_hanuman_hd", savedWps.first().wallpaperId)
+        assertEquals("hanuman", savedWps.first().deityKey)
+
+        repository.deleteDownloadedWallpaper("wp_hanuman_hd")
+        assertTrue(repository.downloadedWallpapers.first().isEmpty())
+
+        // Recently played round-trip
+        repository.recordRecentlyPlayed(
+            itemId = "anim_hanuman_lanka",
+            itemType = "drushya_katha",
+            titleTelugu = "సుందరకాండ: లంకా దహనం",
+            subtitleTelugu = "హనుమాన్ చరిత్ర",
+            deityKey = "hanuman"
+        )
+        val recent = repository.recentlyPlayed.first()
+        assertEquals(1, recent.size)
+        assertEquals("anim_hanuman_lanka", recent.first().contentId)
+        assertEquals("drushya_katha", recent.first().contentType)
+
+        repository.clearRecentlyPlayed()
+        assertTrue(repository.recentlyPlayed.first().isEmpty())
+
+        // Preferred deity persistence
+        val initialSettings = repository.userSettings.first()
+        repository.updatePreferredDeity(initialSettings, "hanuman")
+        val updatedSettings = repository.userSettings.first()
+        assertEquals("hanuman", updatedSettings.preferredDeityKey)
+    }
+
+    // 20. Auth Test 1 & 2: Register New User (Hashed Password) + Login via Email & Mobile + Active Session (/me)
+    @Test
+    fun `auth register hashes password securely and login works with both email and mobile number`() = runBlocking {
+        val auth = AuthService(db.devotionalDao())
+        val rawPassword = "SriRama@108"
+
+        val regResult = auth.register(
+            fullName = "రామకృష్ణ శర్మ",
+            email = "Rama.Devotee@Example.com",
+            mobileNumber = "+91 98480 12345",
+            password = rawPassword,
+            confirmPassword = rawPassword,
+            acceptedTerms = true
+        )
+        assertTrue("Registration should succeed", regResult is AuthResult.Success)
+        val createdAccount = (regResult as AuthResult.Success).data
+        assertTrue("Stored hash must use PBKDF2WithHmacSHA256 format", createdAccount.passwordHash.startsWith("pbkdf2_sha256\$"))
+        assertFalse("Plain-text password must NEVER be stored", createdAccount.passwordHash.contains(rawPassword))
+        assertTrue("Per-user salt must be non-blank", createdAccount.passwordSalt.isNotBlank())
+
+        // Login with email (case-insensitive)
+        val emailLogin = auth.login("rama.devotee@example.com", rawPassword, rememberMe = true)
+        assertTrue("Email login must succeed", emailLogin is AuthResult.Success)
+        val sessionUser = (emailLogin as AuthResult.Success).data
+        assertEquals("రామకృష్ణ శర్మ", sessionUser.fullName)
+        assertEquals(3, sessionUser.accessToken.split(".").size) // JWT header.payload.signature
+        assertEquals(sessionUser.userId, auth.getCurrentUser()?.userId)
+
+        // Logout then login via mobile number
+        auth.logout()
+        assertEquals(null, auth.getCurrentUser())
+
+        val mobileLogin = auth.login("9848012345", rawPassword, rememberMe = false)
+        assertTrue("Mobile login must succeed", mobileLogin is AuthResult.Success)
+        assertEquals(sessionUser.userId, auth.getCurrentUser()?.userId)
+    }
+
+    // 21. Auth Test 3 & 4: Incorrect Credentials & Duplicate Email / Duplicate Mobile Rejection
+    @Test
+    fun `auth rejects wrong credentials and blocks duplicate email or duplicate mobile registration`() = runBlocking {
+        val auth = AuthService(db.devotionalDao())
+        val firstReg = auth.register(
+            fullName = "సీతాలక్ష్మి",
+            email = "sita@example.com",
+            mobileNumber = "9000112233",
+            password = "Bhakti#2026",
+            confirmPassword = "Bhakti#2026",
+            acceptedTerms = true
+        )
+        assertTrue(firstReg is AuthResult.Success)
+
+        // Duplicate email check
+        val dupEmail = auth.register(
+            fullName = "మరొకరు",
+            email = "SITA@EXAMPLE.COM",
+            mobileNumber = "9000998877",
+            password = "Bhakti#2026",
+            confirmPassword = "Bhakti#2026",
+            acceptedTerms = true
+        )
+        assertTrue("Duplicate email must be rejected", dupEmail is AuthResult.Error)
+
+        // Duplicate mobile check
+        val dupMobile = auth.register(
+            fullName = "మరొకరు",
+            email = "other@example.com",
+            mobileNumber = "+91 90001-12233",
+            password = "Bhakti#2026",
+            confirmPassword = "Bhakti#2026",
+            acceptedTerms = true
+        )
+        assertTrue("Duplicate mobile must be rejected", dupMobile is AuthResult.Error)
+
+        // Terms unchecked rejected
+        val noTerms = auth.register(
+            fullName = "భక్తుడు",
+            email = "terms@example.com",
+            mobileNumber = "9123456789",
+            password = "Bhakti#2026",
+            confirmPassword = "Bhakti#2026",
+            acceptedTerms = false
+        )
+        assertTrue("Unchecked terms must be rejected", noTerms is AuthResult.Error)
+
+        // Wrong password rejected
+        val wrongPwd = auth.login("sita@example.com", "WrongPass99", rememberMe = true)
+        assertTrue("Wrong password must fail", wrongPwd is AuthResult.Error)
+        assertEquals(null, auth.getCurrentUser())
+
+        // Unknown account rejected
+        val unknownUser = auth.login("nobody@example.com", "Bhakti#2026", rememberMe = true)
+        assertTrue("Unknown user must fail", unknownUser is AuthResult.Error)
+    }
+
+    // 22. Auth Test 5 & 6: Forgot Password Reset + Logout & Session Teardown
+    @Test
+    fun `auth forgot password updates hash invalidates old password and logout clears session`() = runBlocking {
+        val auth = AuthService(db.devotionalDao())
+        auth.register(
+            fullName = "హనుమ భక్తుడు",
+            email = "hanuma@example.com",
+            mobileNumber = "9988776655",
+            password = "OldPass@123",
+            confirmPassword = "OldPass@123",
+            acceptedTerms = true
+        )
+        assertTrue(auth.login("hanuma@example.com", "OldPass@123", true) is AuthResult.Success)
+        assertNotNull(auth.getCurrentUser())
+
+        val reset = auth.forgotPasswordReset(
+            identifier = "9988776655",
+            newPassword = "NewSacred@456",
+            confirmPassword = "NewSacred@456"
+        )
+        assertTrue("Password reset should succeed", reset is AuthResult.Success)
+        assertEquals("Password reset must clear prior session", null, auth.getCurrentUser())
+
+        // Old password must now fail
+        assertTrue(auth.login("hanuma@example.com", "OldPass@123", true) is AuthResult.Error)
+
+        // New password must succeed
+        assertTrue(auth.login("hanuma@example.com", "NewSacred@456", true) is AuthResult.Success)
+        assertNotNull(auth.getCurrentUser())
+
+        // Logout clears session cleanly
+        auth.logout()
+        assertEquals(null, auth.getCurrentUser())
+    }
+
+    // 23. Bhakthi — See All Completeness, Search, Category Filters & Individual Item Resolution
+    @Test
+    fun `bhakthi see all catalog contains every single repository item with working search and filters`() {
+        val allBhakthi = BhakthiSadhanaiCatalog.buildAllBhakthiItems(repository)
+        val expectedTotal = repository.stories.size +
+            repository.animatedStories.size +
+            repository.bhaktiSevalu.size +
+            repository.songs.size +
+            repository.temples.size +
+            repository.festivals.size +
+            repository.deityGallerySections.size +
+            repository.wallpapers.size
+
+        assertEquals("Bhakthi See All must display ALL items with zero truncation", expectedTotal, allBhakthi.size)
+        assertEquals("All Bhakthi See All item IDs must be unique", allBhakthi.size, allBhakthi.map { it.id }.toSet().size)
+
+        // Verify every category has items
+        BhakthiCategory.entries.filter { it != BhakthiCategory.ALL }.forEach { cat ->
+            val catItems = BhakthiSadhanaiCatalog.filterBhakthiItems(allBhakthi, cat, "")
+            assertTrue("Expected non-empty items for Bhakthi category $cat", catItems.isNotEmpty())
+        }
+
+        // Verify search query across categories
+        val hanumanHits = BhakthiSadhanaiCatalog.filterBhakthiItems(allBhakthi, BhakthiCategory.ALL, "hanuman")
+        assertTrue("Expected multiple Hanuman hits across stories/songs/gallery/wallpapers", hanumanHits.size >= 4)
+
+        // Verify route construction for BhakthiAll & BhakthiDetail
+        assertEquals("bhakthi_all", AppRoute.BhakthiAll.routeId)
+        val firstDetailRoute = AppRoute.BhakthiDetail(allBhakthi.first().id)
+        assertEquals("bhakthi_detail", firstDetailRoute.routeId)
+        assertEquals(allBhakthi.first().id, firstDetailRoute.itemId)
+    }
+
+    // 24. Sadhanai — See All Completeness, Guided Meditation, Mantras, Sevalu, Search & Filters
+    @Test
+    fun `sadhanai see all catalog includes japamala mantras pooja sevalu meditation stotras and trackers`() {
+        val allSadhanai = BhakthiSadhanaiCatalog.buildAllSadhanaiActivities(repository)
+        assertTrue("Sadhanai See All must include 25+ complete activities", allSadhanai.size >= 25)
+        assertEquals("All Sadhanai IDs must be unique", allSadhanai.size, allSadhanai.map { it.id }.toSet().size)
+
+        // Verify all practice types are represented
+        val types = allSadhanai.map { it.practiceType }.toSet()
+        listOf(
+            SadhanaiPracticeType.JAPAMALA,
+            SadhanaiPracticeType.MANTRA_CHANT,
+            SadhanaiPracticeType.DAILY_POOJA,
+            SadhanaiPracticeType.BHAKTI_SEVA,
+            SadhanaiPracticeType.MEDITATION_TIMER,
+            SadhanaiPracticeType.STOTRA_RECITATION,
+            SadhanaiPracticeType.PRAYER_JOURNAL,
+            SadhanaiPracticeType.VRATHAM_TRACKER,
+            SadhanaiPracticeType.PANCHANGAM,
+            SadhanaiPracticeType.QUIZ
+        ).forEach { expectedType ->
+            assertTrue("Missing Sadhanai practice type $expectedType", expectedType in types)
+        }
+
+        // Verify all repository mantras and all 12 bhakti sevalu are included
+        val mantraCount = allSadhanai.count { it.practiceType == SadhanaiPracticeType.MANTRA_CHANT }
+        assertEquals("All repository mantras must appear in Sadhanai See All", repository.mantras.size, mantraCount)
+        val sevaCount = allSadhanai.count { it.practiceType == SadhanaiPracticeType.BHAKTI_SEVA }
+        assertEquals("All 12 Bhakti Sevalu must appear in Sadhanai See All", repository.bhaktiSevalu.size, sevaCount)
+
+        // Category filters & search
+        SadhanaiCategory.entries.filter { it != SadhanaiCategory.ALL }.forEach { cat ->
+            val catItems = BhakthiSadhanaiCatalog.filterSadhanaiActivities(allSadhanai, cat, "")
+            assertTrue("Expected non-empty Sadhanai activities for $cat", catItems.isNotEmpty())
+        }
+        val dhyanaHits = BhakthiSadhanaiCatalog.filterSadhanaiActivities(allSadhanai, SadhanaiCategory.DHYANA, "meditation")
+        assertTrue("Expected guided meditation practices", dhyanaHits.size >= 3)
+
+        // Verify route construction for SadhanaiAll & SadhanaiDetail
+        assertEquals("sadhanai_all", AppRoute.SadhanaiAll.routeId)
+        val detailRoute = AppRoute.SadhanaiDetail(allSadhanai.first().id)
+        assertEquals("sadhanai_detail", detailRoute.routeId)
+        assertEquals(allSadhanai.first().id, detailRoute.activityId)
+    }
+
+    // 25. Fresh Launch Behavior: Defaults to English & Unauthenticated Login Gate
+    @Test
+    fun `fresh launch defaults to English UI and requires login when no session exists`() = runBlocking {
+        val freshSettings = repository.userSettings.first()
+        assertEquals("Fresh launch must default to English ('en')", "en", freshSettings.selectedLanguageCode)
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromCode(freshSettings.selectedLanguageCode))
+
+        val strings = LanguageService.stringsForCode(freshSettings.selectedLanguageCode)
+        assertEquals("Divya Kathalu", strings.appTitle)
+        assertEquals("Home", strings.navHome)
+        assertEquals("Settings & Offline", strings.settingsTitle)
+
+        val auth = AuthService(db.devotionalDao())
+        assertEquals("Fresh launch must have no active session so Login is displayed", null, auth.restoreOrRefreshSession())
+    }
+
+    // 26. Optional Mobile Registration + Persistent Session Across App Restarts
+    @Test
+    fun `registration with optional mobile succeeds and login session persists across app restart`() = runBlocking {
+        val authFirstLaunch = AuthService(db.devotionalDao())
+        val reg = authFirstLaunch.register(
+            fullName = "Ananya Devi",
+            email = "ananya@divyakathalu.org",
+            mobileNumber = "", // Optional mobile left blank
+            password = "Sacred@2026",
+            confirmPassword = "Sacred@2026",
+            acceptedTerms = true
+        )
+        assertTrue("Registration without mobile number must succeed", reg is AuthResult.Success)
+
+        val login = authFirstLaunch.login("ananya@divyakathalu.org", "Sacred@2026", rememberMe = true)
+        assertTrue("Login must succeed", login is AuthResult.Success)
+        val loggedIn = (login as AuthResult.Success).data
+        assertTrue("Access token must be issued", loggedIn.accessToken.isNotBlank())
+        assertTrue("Refresh token must be issued", loggedIn.refreshToken.isNotBlank())
+
+        // Simulate app close & reopen with a brand-new AuthService instance against the same Room DB
+        val authAfterRestart = AuthService(db.devotionalDao())
+        val restored = authAfterRestart.restoreOrRefreshSession()
+        assertNotNull("Valid session must persist across app restart so Home opens directly", restored)
+        assertEquals(loggedIn.userId, restored?.userId)
+        assertEquals("ananya@divyakathalu.org", restored?.email)
+    }
+
+    // 27. Automatic Access Token Refresh vs Full Refresh Expiry Redirect to Login
+    @Test
+    fun `expired access token auto refreshes while valid refresh token exists and full expiry clears session`() = runBlocking {
+        val auth = AuthService(db.devotionalDao())
+        auth.register(
+            fullName = "Prasad Rao",
+            email = "prasad@example.com",
+            mobileNumber = "9876501234",
+            password = "OmNamah@108",
+            confirmPassword = "OmNamah@108",
+            acceptedTerms = true
+        )
+        val loginRes = auth.login("prasad@example.com", "OmNamah@108", rememberMe = true) as AuthResult.Success
+        val originalSession = loginRes.data
+        val originalAccessToken = originalSession.accessToken
+
+        // Advance time past 1-hour access token TTL but well within 30-day refresh token TTL
+        val afterAccessExpiry = originalSession.expiresAt + 5 * 60 * 1000L
+        val refreshed = auth.restoreOrRefreshSession(nowMillis = afterAccessExpiry)
+        assertNotNull("Session must stay authenticated via silent access token refresh", refreshed)
+        assertTrue("Access token must rotate upon silent refresh", refreshed!!.accessToken != originalAccessToken)
+        assertTrue("Refreshed access token expiry must move forward", refreshed.expiresAt > afterAccessExpiry)
+        assertEquals(originalSession.refreshToken, refreshed.refreshToken)
+
+        // Advance time past full refresh token expiration -> must clear session and return null
+        val afterRefreshExpiry = originalSession.refreshExpiresAt + 1000L
+        val expiredResult = auth.restoreOrRefreshSession(nowMillis = afterRefreshExpiry)
+        assertEquals("Fully expired session must clear and return null for Login redirect", null, expiredResult)
+        assertEquals("Expired session row must be deleted from Room", null, db.devotionalDao().getActiveSession())
+    }
+
+    // 28. Manual Language Switch Persists Across Restart AND Across Logout
+    @Test
+    fun `switching language to Telugu persists across restart and remains Telugu after logout`() = runBlocking {
+        val auth = AuthService(db.devotionalDao())
+        auth.register(
+            fullName = "Lakshmi Narayana",
+            email = "lakshmi@example.com",
+            mobileNumber = "",
+            password = "Govinda@108",
+            confirmPassword = "Govinda@108",
+            acceptedTerms = true
+        )
+        assertTrue(auth.login("lakshmi@example.com", "Govinda@108", rememberMe = true) is AuthResult.Success)
+        assertNotNull(auth.getCurrentUser())
+
+        // Starts in English
+        val initialSettings = repository.userSettings.first()
+        assertEquals("en", initialSettings.selectedLanguageCode)
+
+        // User manually switches to Telugu
+        repository.updateSelectedLanguage(initialSettings, AppLanguage.TELUGU)
+
+        // Simulate app restart with a fresh Repository & AuthService
+        val restartedRepo = DevotionalRepository(db.devotionalDao())
+        val restartedAuth = AuthService(db.devotionalDao())
+        assertEquals("te", restartedRepo.userSettings.first().selectedLanguageCode)
+        assertNotNull("User stays logged in after restart", restartedAuth.restoreOrRefreshSession())
+
+        // User explicitly logs out -> session cleared, but Telugu language MUST remain intact
+        restartedAuth.logout()
+        assertEquals("Session must be cleared after logout", null, restartedAuth.restoreOrRefreshSession())
+        assertEquals(
+            "Selected language (Telugu) must NOT reset on logout so Login screen appears in Telugu",
+            "te",
+            restartedRepo.userSettings.first().selectedLanguageCode
+        )
+
+        // Re-login succeeds cleanly
+        assertTrue(restartedAuth.login("lakshmi@example.com", "Govinda@108", rememberMe = true) is AuthResult.Success)
+        assertNotNull(restartedAuth.restoreOrRefreshSession())
+    }
 }
+

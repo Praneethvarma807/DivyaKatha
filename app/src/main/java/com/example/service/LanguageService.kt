@@ -5,7 +5,7 @@ import com.example.model.AppLanguage
 
 /**
  * Complete 6-language internationalization dictionary for Divya Kathalu.
- * Supports Telugu (default), English, Hindi, Tamil, Kannada, and Malayalam.
+ * Defaults to English and supports Telugu, Hindi, Tamil, Kannada, and Malayalam.
  */
 data class AppStrings(
     val language: AppLanguage,
@@ -981,4 +981,4 @@ object LanguageService {
     )
 }
 
-val LocalAppStrings = staticCompositionLocalOf { LanguageService.stringsFor(AppLanguage.TELUGU) }
+val LocalAppStrings = staticCompositionLocalOf { LanguageService.stringsFor(AppLanguage.ENGLISH) }

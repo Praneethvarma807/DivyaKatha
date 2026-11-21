@@ -17,10 +17,11 @@ import com.example.model.StoryEpisode
 object StoryCatalogExpanded {
 
     val expandedCategories: List<StoryCategory> = StoryCatalogBhagavatamAndClassics.categories + listOf(
+        StoryCategory("cat_balala_bhakti", "బాలల భక్తి కథలు", "12 నీతి & భక్తి కథలు", listOf("balala", "kids", "children", "moral", "బాలల", "పిల్లల"), R.drawable.img_krishna_bhagavatam_1795150293541, "Balala Bhakti Stories", "krishna"),
         StoryCategory("cat_vishnu", "విష్ణు పురాణం", "దశావతార గాథలు", listOf("vishnu", "narayana", "dashavatara", "విష్ణు"), R.drawable.img_krishna_bhagavatam_1795150293541, "Vishnu Puranam", "vishnu"),
-        StoryCategory("cat_devi", "దేవీ మహాత్మ్యం", "శక్తి & లక్ష్మీ కథలు", listOf("devi", "durga", "lakshmi", "mahatmyam", "దేవి", "లక్ష్మి"), R.drawable.img_splash_temple_1795150293439, "Devi Mahatmyam & Lakshmi", "devi"),
+        StoryCategory("cat_devi", "దేవీ మహాత్మ్యం", "శక్తి & లక్ష్మీ కథలు", listOf("devi", "durga", "lakshmi", "mahatmyam", "దేవి", "లక్ష్మి"), R.drawable.img_deity_durga_1795255341355, "Devi Mahatmyam & Lakshmi", "durga"),
         StoryCategory("cat_saints", "భక్త & ఆళ్వార్ చరిత్రలు", "ప్రహ్లాద, ధ్రువ, మార్కండేయ", listOf("prahlada", "dhruva", "markandeya", "alwar", "nayanmar", "sai", "భక్త"), R.drawable.img_shiva_temple_1795150293825, "Devotees & Saints", "vishnu"),
-        StoryCategory("cat_venkateswara", "శ్రీ వేంకటేశ్వర & సుబ్రహ్మణ్య", "తిరుమల & నవగ్రహ కథలు", listOf("venkateswara", "tirumala", "subramanya", "navagraha", "వేంకటేశ్వర", "నవగ్రహ"), R.drawable.img_splash_temple_1795150293439, "Venkateswara, Subramanya & Navagraha", "venkateswara")
+        StoryCategory("cat_venkateswara", "శ్రీ వేంకటేశ్వర & సుబ్రహ్మణ్య", "తిరుమల & నవగ్రహ కథలు", listOf("venkateswara", "tirumala", "subramanya", "navagraha", "వేంకటేశ్వర", "నవగ్రహ"), R.drawable.img_deity_venkateswara_1795255435024, "Venkateswara, Subramanya & Navagraha", "venkateswara")
     )
 
     private fun singleStory(
@@ -142,7 +143,7 @@ object StoryCatalogExpanded {
             introTelugu = "సంపద, శాంతి, సౌభాగ్య ప్రదాయిని అయిన శ్రీ మహాలక్ష్మీ దేవి ఆవిర్భావం మరియు శుభప్రదమైన ఆదిపరాశక్తి కథలు.",
             introEnglish = "Devotional stories celebrating Goddess Mahalakshmi's emergence from the Milky Ocean and the protective grace of the Divine Mother.",
             keywords = listOf("lakshmi", "laxmi", "mahalakshmi", "devi", "devi mahatmyam", "durga", "ashtalakshmi", "లక్ష్మి", "మహాలక్ష్మి", "దేవి", "लक्ष्मी", "லட்சுமி"),
-            imageRes = R.drawable.img_splash_temple_1795150293439,
+            imageRes = R.drawable.img_deity_lakshmi_1795255408015,
             relatedStoryIds = listOf("story_devi_vishnu_sai", "story_venkateswara", "story_vishnu_puranam"),
             sourceReference = "సంప్రదాయ భక్తి కథనం (Traditional retelling inspired by Devi & Lakshmi traditions)",
             isKidsFriendly = true,
@@ -396,7 +397,7 @@ object StoryCatalogExpanded {
             introTelugu = "కలియుగ ప్రత్యక్ష దైవమైన తిరుమల శ్రీ వేంకటేశ్వర స్వామి ఆవిర్భావం, పద్మావతీ శ్రీనివాస కల్యాణం మరియు భక్తుల అనుభవ కథలు.",
             introEnglish = "Traditional devotional stories of Lord Sri Venkateswara of Tirumala, Srinivasa Kalyanam, and the devotion of Annamacharya.",
             keywords = listOf("venkateswara", "balaji", "tirumala", "tirupati", "srinivasa", "padmavathi", "annamayya", "వేంకటేశ్వర", "తిరుమల", "శ్రీనివాస", "वेंकटेश्वर"),
-            imageRes = R.drawable.img_splash_temple_1795150293439,
+            imageRes = R.drawable.img_deity_venkateswara_1795255435024,
             relatedStoryIds = listOf("story_lakshmi_kathalu", "story_vishnu_puranam", "story_alwar_charitra"),
             sourceReference = "సంప్రదాయ భక్తి కథనం (Traditional retelling inspired by Venkatachala Mahatmyam)",
             isKidsFriendly = true,
@@ -542,5 +543,5 @@ object StoryCatalogExpanded {
         )
     )
 
-    val allStories: List<Story> = StoryCatalogBhagavatamAndClassics.allStories + additionalStories
+    val allStories: List<Story> = StoryCatalogBhagavatamAndClassics.allStories + additionalStories + BalalaBhaktiCatalog.stories
 }

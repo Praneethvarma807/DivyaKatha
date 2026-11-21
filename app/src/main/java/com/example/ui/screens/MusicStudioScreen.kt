@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -108,6 +109,15 @@ fun MusicStudioScreen(
     val musicState by viewModel.musicState.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
+
+    val recentSongs = remember(recentlyPlayed) {
+        recentlyPlayed
+            .filter { it.contentType == "song" }
+            .mapNotNull { viewModel.repository.getSongById(it.contentId) }
+            .distinctBy { it.id }
+            .take(6)
+    }
 
     var selectedCategory by remember { mutableStateOf(SongCategory.ALL) }
     var searchQuery by remember { mutableStateOf("") }
@@ -279,6 +289,61 @@ fun MusicStudioScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                    }
+                }
+            }
+
+            // Recently Played Devotional Songs Strip
+            if (recentSongs.isNotEmpty()) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null, tint = SaffronOrange, modifier = Modifier.size(18.dp))
+                        Text("ఇటీవల విన్న పాటలు (${recentSongs.size})", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(recentSongs, key = { "recent_song_${it.id}" }) { song ->
+                            TempleCard(
+                                onClick = {
+                                    viewModel.playDevotionalSong(song, filteredSongs.ifEmpty { viewModel.repository.songs })
+                                    viewModel.openFullScreenMusicPlayer(true)
+                                },
+                                contentPadding = PaddingValues(10.dp),
+                                modifier = Modifier
+                                    .width(205.dp)
+                                    .testTag("recent_song_card_${song.id}")
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Image(
+                                        painter = painterResource(song.imageRes),
+                                        contentDescription = song.titleTelugu,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = song.titleTelugu,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = song.category.titleTelugu,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SaffronOrange,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(Icons.Default.PlayArrow, contentDescription = strings.playLabel, tint = DeepMaroon)
+                                }
+                            }
+                        }
                     }
                 }
             }

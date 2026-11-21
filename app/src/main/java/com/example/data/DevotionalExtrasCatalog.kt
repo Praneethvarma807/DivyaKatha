@@ -71,8 +71,10 @@ object DevotionalExtrasCatalog {
             ),
             meaningTelugu = "బ్రహ్మదేవుడు స్వయంగా కడిగిన శ్రీమహావిష్ణువు పాదము, తిరువేంకటగిరిపై భక్తులకు మోక్షాన్ని చూపే పరమపదమని అన్నమయ్య కీర్తించారు.",
             searchKeywords = listOf("annamayya", "brahma kadigina", "venkateswara", "అన్నమయ్య", "బ్రహ్మ కడిగిన"),
-            imageRes = R.drawable.img_splash_temple_1795150293439,
-            droneBaseFreqHz = 146.83f
+            imageRes = R.drawable.img_deity_venkateswara_1795255435024,
+            droneBaseFreqHz = 146.83f,
+            titleEnglish = "Brahma Kadigina Padamu",
+            deityKey = "venkateswara"
         ),
         DevotionalSong(
             id = "song_annamayya_2",
@@ -88,8 +90,10 @@ object DevotionalExtrasCatalog {
             ),
             meaningTelugu = "ఏడుకొండల వేంకటాచలమే సాక్షాత్తు శ్రీహరి నివాసము మరియు భక్తులకు కైవల్య పదమని అన్నమయ్య వర్ణించారు.",
             searchKeywords = listOf("adivo alladivo", "annamayya", "tirumala", "అదివో అల్లదివో"),
-            imageRes = R.drawable.img_splash_temple_1795150293439,
-            droneBaseFreqHz = 138.59f
+            imageRes = R.drawable.img_deity_venkateswara_1795255435024,
+            droneBaseFreqHz = 138.59f,
+            titleEnglish = "Adivo Alladivo Sri Harivasamu",
+            deityKey = "venkateswara"
         ),
         DevotionalSong(
             id = "song_tyagaraja_1",
@@ -106,7 +110,9 @@ object DevotionalExtrasCatalog {
             meaningTelugu = "భగవంతుని నిజమైన భక్తులైన మహానుభావులందరికీ త్యాగరాజ స్వామి వినయపూర్వక వందనాలు అర్పిస్తున్నారు.",
             searchKeywords = listOf("tyagaraja", "endaro", "mahanubhavulu", "త్యాగరాజ", "ఎందరో"),
             imageRes = R.drawable.img_ramayanam_hero_1795150308731,
-            droneBaseFreqHz = 146.83f
+            droneBaseFreqHz = 146.83f,
+            titleEnglish = "Endaro Mahanubhavulu",
+            deityKey = "rama"
         ),
         DevotionalSong(
             id = "song_suprabhatam",
@@ -122,8 +128,10 @@ object DevotionalExtrasCatalog {
             ),
             meaningTelugu = "తూర్పున ఉషోదయం అవుతోంది, శ్రీ వేంకటేశ్వర స్వామి మరియు పద్మావతీ దేవి మేల్కొని ముల్లోకాలకు శుభం కలిగించాలని ప్రార్థించే ప్రాతఃకాల స్తోత్రం.",
             searchKeywords = listOf("suprabhatam", "venkateswara", "morning", "సుప్రభాతం", "కౌసల్యా"),
-            imageRes = R.drawable.img_splash_temple_1795150293439,
-            droneBaseFreqHz = 130.81f
+            imageRes = R.drawable.img_deity_venkateswara_1795255435024,
+            droneBaseFreqHz = 130.81f,
+            titleEnglish = "Sri Venkateswara Suprabhatam",
+            deityKey = "venkateswara"
         ),
         DevotionalSong(
             id = "song_rama_bhajan",
@@ -190,8 +198,10 @@ object DevotionalExtrasCatalog {
             ),
             meaningTelugu = "వాయువేగంతో, జితేంద్రియత్వంతో, బుద్ధిమంతులలో శ్రేష్ఠుడైన శ్రీరామదూత హనుమంతుని ప్రార్థన.",
             searchKeywords = listOf("anjaneyam", "dandakam", "hanuman", "ఆంజనేయ", "దండకం"),
-            imageRes = R.drawable.img_ramayanam_hero_1795150308731,
-            droneBaseFreqHz = 146.83f
+            imageRes = R.drawable.img_deity_hanuman_1795255342124,
+            droneBaseFreqHz = 146.83f,
+            titleEnglish = "Sri Anjaneya Dandakam",
+            deityKey = "hanuman"
         ),
         DevotionalSong(
             id = "song_devi_stotra",
@@ -207,12 +217,147 @@ object DevotionalExtrasCatalog {
             ),
             meaningTelugu = "హిమవంతుని పుత్రిక, సకల లోకాలకు ఆనందాన్నిచ్చే జగన్మాత దుర్గాదేవిని కీర్తించే శక్తివంతమైన స్తోత్రం.",
             searchKeywords = listOf("devi", "durga", "mahishasura", "ayi girinandini", "దేవీ", "దుర్గ"),
+            imageRes = R.drawable.img_deity_durga_1795255341355,
+            droneBaseFreqHz = 155.56f,
+            titleEnglish = "Mahishasura Mardini Stotram",
+            deityKey = "durga"
+        ),
+        DevotionalSong(
+            id = "song_ganesha_vatapi",
+            titleTelugu = "వాతాపి గణపతిం భజే",
+            artistOrComposerTelugu = "ముత్తుస్వామి దీక్షితులు (పబ్లిక్ డొమైన్)",
+            category = SongCategory.GANESHA,
+            durationLabel = "4:10",
+            lyricsTelugu = listOf(
+                "వాతాపి గణపతిం భజేహం వారణాస్యం వరప్రదం శ్రీ.",
+                "భూతాది సంసేవిత చరణం భూత భౌతిక ప్రపంచ భరణం.",
+                "వీతరాగిణం వినుత యోగినం విశ్వకారణం విఘ్నవారణం.",
+                "పురాకుంభ సంభవ మునివర ప్రపూజితం త్రికోణ మధ్యగతం."
+            ),
+            meaningTelugu = "సకల విఘ్నాలను తొలగించి వరాలను ప్రసాదించే మహాగణపతిని కీర్తించే హంసధ్వని రాగ ప్రసిద్ధ కృతి.",
+            searchKeywords = listOf("ganesha", "vatapi", "ganapati", "vinayaka", "గణేశ", "వాతాపి"),
+            imageRes = R.drawable.img_deity_ganesha_1795255342132,
+            droneBaseFreqHz = 146.83f,
+            titleEnglish = "Vatapi Ganapatim Bhaje",
+            deityKey = "ganesha"
+        ),
+        DevotionalSong(
+            id = "song_ganesha_vakratunda",
+            titleTelugu = "శ్రీ వినాయక సంకటనాశన స్తోత్రం",
+            artistOrComposerTelugu = "నారద పురాణ సంప్రదాయం",
+            category = SongCategory.GANESHA,
+            durationLabel = "3:35",
+            lyricsTelugu = listOf(
+                "ప్రణమ్య శిరసా దేవం గౌరీపుత్రం వినాయకం | భక్తావాసం స్మరేన్నిత్యం ఆయుః కామార్థ సిద్ధయే.",
+                "ప్రథమం వక్రతుండం చ ఏకదంతం ద్వితీయకం | తృతీయం కృష్ణపింగాక్షం గజవక్త్రం చతుర్థకం.",
+                "లంబోదరం పంచమం చ షష్ఠం వికటమేవ చ | సప్తమం విఘ్నరాజేంద్రం ధూమ్రవర్ణం తథాష్టమం.",
+                "నవమం ఫాలచంద్రం చ దశమం తు వినాయకం | ఏకాదశం గణపతిం ద్వాదశం తు గజాననం."
+            ),
+            meaningTelugu = "శ్రీ గణపతి పన్నెండు దివ్య నామాలను స్మరించడం ద్వారా సకల విఘ్నాలు తొలగిపోతాయని తెలిపే స్తోత్రం.",
+            searchKeywords = listOf("sankata nashana", "ganesha", "vakratunda", "వినాయక", "గణపతి"),
+            imageRes = R.drawable.img_deity_ganesha_1795255342132,
+            droneBaseFreqHz = 138.59f,
+            titleEnglish = "Sankata Nashana Ganesha Stotram",
+            deityKey = "ganesha"
+        ),
+        DevotionalSong(
+            id = "song_venkateswara_govinda",
+            titleTelugu = "శ్రీనివాస గోవిందా — ఏడుకొండల నామావళి",
+            artistOrComposerTelugu = "తెలుగు భక్తి సంప్రదాయం",
+            category = SongCategory.VENKATESWARA,
+            durationLabel = "4:25",
+            lyricsTelugu = listOf(
+                "శ్రీనివాస గోవిందా శ్రీ వేంకటేశ గోవిందా, భక్తవత్సల గోవిందా భాగవతప్రియ గోవిందా.",
+                "నిత్యనిర్మల గోవిందా నీలమేఘశ్యామ గోవిందా, పురాణపురుష గోవిందా పుండరీకాక్ష గోవిందా.",
+                "ఏడుకొండలవాడా వెంకటరమణా గోవిందా గోవిందా, ఆపదమొక్కులవాడా అనాథరక్షకా గోవిందా గోవిందా.",
+                "వెంకటరమణ సంకటహరణ శ్రీనివాస గోవిందా."
+            ),
+            meaningTelugu = "తిరుమల శ్రీ వేంకటేశ్వర స్వామి దివ్య గుణాలను స్మరిస్తూ భక్తులు గానం చేసే గోవింద నామావళి.",
+            searchKeywords = listOf("srinivasa govinda", "venkateswara", "tirumala", "balaji", "గోవిందా", "వేంకటేశ్వర"),
+            imageRes = R.drawable.img_deity_venkateswara_1795255435024,
+            droneBaseFreqHz = 146.83f,
+            titleEnglish = "Srinivasa Govinda Namavali",
+            deityKey = "venkateswara"
+        ),
+        DevotionalSong(
+            id = "song_lakshmi_kanakadhara",
+            titleTelugu = "శ్రీ మహాలక్ష్మి అష్టకం & కనకధారా స్తుతి",
+            artistOrComposerTelugu = "ఆది శంకరాచార్య & ఇంద్ర కృతం",
+            category = SongCategory.DEVI,
+            durationLabel = "4:05",
+            lyricsTelugu = listOf(
+                "నమస్తేస్తు మహామాయే శ్రీపీఠే సురపూజితే | శంఖచక్ర గదాహస్తే మహాలక్ష్మి నమోస్తుతే.",
+                "నమస్తే గరుడారూఢే కోలాసుర భయంకరి | సర్వపాప హరే దేవి మహాలక్ష్మి నమోస్తుతే.",
+                "అంగం హరేః పులకభూషణ మాశ్రయంతీ భృంగాంగనేవ ముకుళాభరణం తమాలం.",
+                "శ్రీ మహాలక్ష్మీ దేవికి మంగళ హారతి."
+            ),
+            meaningTelugu = "శ్రీ మహాలక్ష్మీ దేవి కృపాకటాక్షాలను కోరుతూ పఠించే పరమ పవిత్రమైన అష్టకం మరియు కనకధారా స్తుతి.",
+            searchKeywords = listOf("lakshmi", "mahalakshmi", "kanakadhara", "ashtakam", "లక్ష్మి", "మహాలక్ష్మి"),
+            imageRes = R.drawable.img_deity_lakshmi_1795255408015,
+            droneBaseFreqHz = 155.56f,
+            titleEnglish = "Sri Mahalakshmi Ashtakam",
+            deityKey = "lakshmi"
+        ),
+        DevotionalSong(
+            id = "song_saraswati_vandana",
+            titleTelugu = "శ్రీ సరస్వతీ వందనం — యా కుందేందు",
+            artistOrComposerTelugu = "సంప్రదాయ విద్యా స్తోత్రం",
+            category = SongCategory.SARASWATI,
+            durationLabel = "3:20",
+            lyricsTelugu = listOf(
+                "యా కుందేందు తుషారహార ధవళా యా శుభ్రవస్త్రావృతా, యా వీణావరదండ మండితకరా యా శ్వేతపద్మాసనా.",
+                "యా బ్రహ్మాచ్యుత శంకర ప్రభృతిభిర్దేవైః సదా పూజితా, సా మాం పాతు సరస్వతీ భగవతీ నిశ్శేష జాడ్యాపహా.",
+                "మాణిక్య వీణాం ముపలాలయంతీం మదాలసాం మంజుల వాగ్విలాసాం.",
+                "సరస్వతి నమస్తుభ్యం వరదే కామరూపిణి, విద్యారంభం కరిష్యామి సిద్ధిర్భవతు మే సదా."
+            ),
+            meaningTelugu = "మల్లెపువ్వు, చంద్రుడు, మంచులా తెల్లని కాంతితో వీణాపాణియై జ్ఞానాన్ని ప్రసాదించే శ్రీ సరస్వతీ దేవి ప్రార్థన.",
+            searchKeywords = listOf("saraswati", "ya kundendu", "vidya", "sharada", "సరస్వతి", "విద్య"),
+            imageRes = R.drawable.img_deity_saraswati_1795255408541,
+            droneBaseFreqHz = 164.81f,
+            titleEnglish = "Sri Saraswati Vandana",
+            deityKey = "saraswati"
+        ),
+        DevotionalSong(
+            id = "song_sai_kakada_aarti",
+            titleTelugu = "శ్రీ షిర్డీ సాయిబాబా హారతి & నామస్మరణ",
+            artistOrComposerTelugu = "షిర్డీ సంప్రదాయ భజన",
+            category = SongCategory.SAI_BABA,
+            durationLabel = "4:15",
+            lyricsTelugu = listOf(
+                "హారతి సాయిబాబా సౌఖ్యదాతార జీవా, చరణరజాతలి ద్యావా దాసా విసావా భక్తా విసావా.",
+                "ఓం సాయి శ్రీ సాయి జయ జయ సాయి, సద్గురు సాయినాథ మహారాజ్ కీ జై.",
+                "శ్రద్ధ సబూరీ బోధించిన సాయి, ద్వారకామాయిలో కొలువైన సాయి.",
+                "సబ్ కా మాలిక్ ఏక్ — సాయి రామ్ సాయి శ్యామ్ సాయి భగవాన్."
+            ),
+            meaningTelugu = "సమస్త భక్తులకు శ్రద్ధ మరియు సబూరీని ప్రసాదించే సద్గురు షిర్డీ సాయిబాబా మంగళ హారతి.",
+            searchKeywords = listOf("sai baba", "shirdi", "aarti", "om sai", "సాయిబాబా", "షిర్డీ"),
             imageRes = R.drawable.img_splash_temple_1795150293439,
-            droneBaseFreqHz = 155.56f
+            droneBaseFreqHz = 146.83f,
+            titleEnglish = "Shirdi Sai Baba Aarti",
+            deityKey = "sai"
+        ),
+        DevotionalSong(
+            id = "song_hanuman_chalisa_song",
+            titleTelugu = "శ్రీ హనుమాన్ చాలీసా గీతం",
+            artistOrComposerTelugu = "గోస్వామి తులసీదాస్ (పబ్లిక్ డొమైన్)",
+            category = SongCategory.HANUMAN,
+            durationLabel = "6:30",
+            lyricsTelugu = listOf(
+                "శ్రీ గురు చరణ సరోజ రజ నిజమన ముకుర సుధారి | బరనౌ రఘువర విమల జసు జో దాయకు ఫల చారి.",
+                "జయ హనుమాన జ్ఞాన గుణ సాగర | జయ కపీశ తిహు లోక ఉజాగర.",
+                "రామదూత అతులిత బలధామా | అంజని పుత్ర పవనసుత నామా.",
+                "పవన తనయ సంకట హరణ మంగళ మూరతి రూప | రామ లఖన సీతా సహిత హృదయ బసహు సురభూప."
+            ),
+            meaningTelugu = "సంకటాలను తొలగించి అపార బలం, బుద్ధి, ధైర్యాన్ని ఇచ్చే ప్రసిద్ధ శ్రీ హనుమాన్ చాలీసా.",
+            searchKeywords = listOf("hanuman chalisa", "hanuman", "tulsidas", "హనుమాన్ చాలీసా", "చాలీసా"),
+            imageRes = R.drawable.img_deity_hanuman_1795255342124,
+            droneBaseFreqHz = 146.83f,
+            titleEnglish = "Sri Hanuman Chalisa",
+            deityKey = "hanuman"
         ),
         DevotionalSong(
             id = "song_bhajan_telugu",
-            titleTelugu = "తందనాన ఆహి — సకల జీవ సమత్వం",
+            titleTelugu = "తందనాన ఆహి — బ్రహ్మమొక్కటే",
             artistOrComposerTelugu = "అన్నమాచార్య భజన",
             category = SongCategory.BHAJANS,
             durationLabel = "3:30",
@@ -225,7 +370,9 @@ object DevotionalExtrasCatalog {
             meaningTelugu = "సమస్త జీవులలో నివసించే పరమాత్మ ఒక్కడే, హెచ్చుతగ్గులు లేవని బోధించే మహా భజన.",
             searchKeywords = listOf("brahmamokkate", "bhajan", "annamayya", "బ్రహ్మమొక్కటే", "భజన"),
             imageRes = R.drawable.img_krishna_bhagavatam_1795150293541,
-            droneBaseFreqHz = 146.83f
+            droneBaseFreqHz = 146.83f,
+            titleEnglish = "Brahmamokkate",
+            deityKey = "krishna"
         ),
         DevotionalSong(
             id = "song_instrumental_tanpura",
@@ -242,7 +389,9 @@ object DevotionalExtrasCatalog {
             meaningTelugu = "ప్రశాంతమైన తంబూర శ్రుతితో ధ్యానం మరియు లోకశాంతి ప్రార్థన.",
             searchKeywords = listOf("instrumental", "meditation", "tanpura", "shanti", "ధ్యానం", "వాయిద్య"),
             imageRes = R.drawable.img_shiva_temple_1795150293825,
-            droneBaseFreqHz = 130.81f
+            droneBaseFreqHz = 130.81f,
+            titleEnglish = "Dhyana Tanpura & Shanti Mantra",
+            deityKey = "shiva"
         )
     )
 
@@ -285,13 +434,15 @@ object DevotionalExtrasCatalog {
     )
 
     val poojaDeities: List<PoojaDeity> = listOf(
-        standardPoojaDeity("pooja_rama", "శ్రీరాముడు", "శ్రీ రామ రామ రామేతి రమే రామే మనోరమే | సహస్రనామ తత్తుల్యం రామనామ వరాననే ||", "శ్రీరామ ఉదయకాల పూజ", "శ్రీరామ సంధ్యా వందనం", listOf("ఆపదామపహర్తారం దాతారం సర్వసంపదాం | లోకాభిరామం శ్రీరామం భూయో భూయో నమామ్యహం ||"), listOf("మంగళం కోసలేంద్రాయ మహనీయ గుణాత్మనే | చక్రవర్తి తనూజాయ సార్వభౌమాయ మంగళం ||", "జై శ్రీరామ్! సీతారామచంద్ర స్వామికి మంగళ హారతి!"), R.drawable.img_ramayanam_hero_1795150308731),
-        standardPoojaDeity("pooja_krishna", "శ్రీకృష్ణుడు", "వసుదేవ సుతం దేవం కంస చాణూర మర్దనం | దేవకీ పరమానందం కృష్ణం వందే జగద్గురుం ||", "శ్రీకృష్ణ ప్రాతఃకాల అర్చన", "గోపాల సంధ్యా హారతి", listOf("కస్తూరీ తిలకం లలాట ఫలకే వక్షస్థలే కౌస్తుభం | నాసాగ్రే వరమౌక్తికం కరతలే వేణుం కరే కంకణం ||"), listOf("హారతి గైకొనుమా హరి గోపాలా, మంగళ హారతి మాధవ కృష్ణా!"), R.drawable.img_krishna_bhagavatam_1795150293541),
-        standardPoojaDeity("pooja_shiva", "పరమశివుడు", "ఓం త్ర్యంబకం యజామహే సుగంధిం పుష్టివర్ధనం | ఉర్వారుకమివ బంధనాన్ మృత్యోర్ముక్షీయ మామృతాత్ ||", "శివ అభిషేక పూజ", "ప్రదోష శివారాధన", listOf("కర్పూర గౌరం కరుణావతారం సంసార సారం భుజగేంద్ర హారం | సదా వసంతం హృదయారవిందే భవం భవానీ సహితం నమామి ||"), listOf("ఓం జయ శివ ఓంకారా, హర హర మహాదేవ శంభో శంకరా!"), R.drawable.img_shiva_temple_1795150293825),
-        standardPoojaDeity("pooja_hanuman", "శ్రీ ఆంజనేయుడు", "బుద్ధిర్బలం యశో ధైర్యం నిర్భయత్వం అరోగతా | అజాడ్యం వాక్పటుత్వం చ హనుమత్ స్మరణాద్భవేత్ ||", "హనుమత్ సిందూర పూజ", "సంధ్యా హనుమాన్ ఆరాధన", listOf("మనోజవం మారుత తుల్యవేగం జితేంద్రియం బుద్ధిమతాం వరిష్ఠం | వాతాత్మజం వానరయూథ ముఖ్యం శ్రీరామదూతం శిరసా నమామి ||"), listOf("జయ మంగళం నిత్య శుభమంగళం, శ్రీ ఆంజనేయ స్వామికి మంగళ హారతి!"), R.drawable.img_ramayanam_hero_1795150308731),
-        standardPoojaDeity("pooja_ganesha", "శ్రీ వినాయకుడు", "వక్రతుండ మహాకాయ సూర్యకోటి సమప్రభ | నిర్విఘ్నం కురు మే దేవ సర్వకార్యేషు సర్వదా ||", "విఘ్నేశ్వర ప్రాతఃపూజ", "సంకటహర గణపతి ఆరాధన", listOf("గజాననం భూతగణాది సేవితం కపిత్థ జంబూ ఫలసార భక్షితం | ఉమాసుతం శోకవినాశ కారణం నమామి విఘ్నేశ్వర పాదపంకజం ||"), listOf("జయ గణేశ జయ గణేశ జయ గణేశ దేవా, మంగళ హారతి గైకొనుమా గజాననా!"), R.drawable.img_shiva_temple_1795150293825),
-        standardPoojaDeity("pooja_durga", "శ్రీ దుర్గామాత", "సర్వ మంగళ మాంగళ్యే శివే సర్వార్థ సాధికే | శరణ్యే త్ర్యంబకే గౌరీ నారాయణి నమోస్తుతే ||", "కుంకుమ అర్చన పూజ", "లలితా సంధ్యా ఆరాధన", listOf("యా దేవీ సర్వభూతేషు శక్తిరూపేణ సంస్థితా | నమస్తస్యై నమస్తస్యై నమస్తస్యై నమో నమః ||"), listOf("జయ మంగళం కనకదుర్గమ్మకు, మంగళ హారతి జగన్మాతకు!"), R.drawable.img_splash_temple_1795150293439),
-        standardPoojaDeity("pooja_venkateswara", "శ్రీ వేంకటేశ్వర స్వామి", "ఓం నమో వేంకటేశాయ | శ్రియః కాంతాయ కల్యాణ నిధయే నిధయేర్థినాం ||", "సుప్రభాత వేంకటేశ్వర అర్చన", "గోవింద సంధ్యా సేవ", listOf("వినా వేంకటేశం న నాథో న నాథః సదా వేంకటేశం స్మరామి స్మరామి | హరే వేంకటేశ ప్రసీద ప్రసీద ప్రియం వేంకటేశ ప్రయచ్ఛ ప్రయచ్ఛ ||"), listOf("మంగళం వేంకటేశాయ, శ్రీనివాస గోవిందా మంగళ హారతి!"), R.drawable.img_splash_temple_1795150293439)
+        standardPoojaDeity("pooja_rama", "శ్రీరాముడు", "శ్రీ రామ రామ రామేతి రమే రామే మనోరమే | సహస్రనామ తత్తుల్యం రామనామ వరాననే ||", "శ్రీరామ ఉదయకాల పూజ", "శ్రీరామ సంధ్యా వందనం", listOf("ఆపదామపహర్తారం దాతారం సర్వసంపదాం | లోకాభిరామం శ్రీరామం భూయో భూయో నమామ్యహం ||"), listOf("మంగళం కోసలేంద్రాయ మహనీయ గుణాత్మనే | చక్రవర్తి తనూజాయ సార్వభౌమాయ మంగళం ||", "జై శ్రీరామ్! సీతారామచంద్ర స్వామికి మంగళ హారతి!"), R.drawable.img_ramayanam_hero_1795150308731).copy(deityKey = "rama"),
+        standardPoojaDeity("pooja_krishna", "శ్రీకృష్ణుడు", "వసుదేవ సుతం దేవం కంస చాణూర మర్దనం | దేవకీ పరమానందం కృష్ణం వందే జగద్గురుం ||", "శ్రీకృష్ణ ప్రాతఃకాల అర్చన", "గోపాల సంధ్యా హారతి", listOf("కస్తూరీ తిలకం లలాట ఫలకే వక్షస్థలే కౌస్తుభం | నాసాగ్రే వరమౌక్తికం కరతలే వేణుం కరే కంకణం ||"), listOf("హారతి గైకొనుమా హరి గోపాలా, మంగళ హారతి మాధవ కృష్ణా!"), R.drawable.img_krishna_bhagavatam_1795150293541).copy(deityKey = "krishna"),
+        standardPoojaDeity("pooja_shiva", "పరమశివుడు", "ఓం త్ర్యంబకం యజామహే సుగంధిం పుష్టివర్ధనం | ఉర్వారుకమివ బంధనాన్ మృత్యోర్ముక్షీయ మామృతాత్ ||", "శివ అభిషేక పూజ", "ప్రదోష శివారాధన", listOf("కర్పూర గౌరం కరుణావతారం సంసార సారం భుజగేంద్ర హారం | సదా వసంతం హృదయారవిందే భవం భవానీ సహితం నమామి ||"), listOf("ఓం జయ శివ ఓంకారా, హర హర మహాదేవ శంభో శంకరా!"), R.drawable.img_shiva_temple_1795150293825).copy(deityKey = "shiva"),
+        standardPoojaDeity("pooja_hanuman", "శ్రీ ఆంజనేయుడు", "బుద్ధిర్బలం యశో ధైర్యం నిర్భయత్వం అరోగతా | అజాడ్యం వాక్పటుత్వం చ హనుమత్ స్మరణాద్భవేత్ ||", "హనుమత్ సిందూర పూజ", "సంధ్యా హనుమాన్ ఆరాధన", listOf("మనోజవం మారుత తుల్యవేగం జితేంద్రియం బుద్ధిమతాం వరిష్ఠం | వాతాత్మజం వానరయూథ ముఖ్యం శ్రీరామదూతం శిరసా నమామి ||"), listOf("జయ మంగళం నిత్య శుభమంగళం, శ్రీ ఆంజనేయ స్వామికి మంగళ హారతి!"), R.drawable.img_deity_hanuman_1795255342124).copy(deityKey = "hanuman"),
+        standardPoojaDeity("pooja_ganesha", "శ్రీ వినాయకుడు", "వక్రతుండ మహాకాయ సూర్యకోటి సమప్రభ | నిర్విఘ్నం కురు మే దేవ సర్వకార్యేషు సర్వదా ||", "విఘ్నేశ్వర ప్రాతఃపూజ", "సంకటహర గణపతి ఆరాధన", listOf("గజాననం భూతగణాది సేవితం కపిత్థ జంబూ ఫలసార భక్షితం | ఉమాసుతం శోకవినాశ కారణం నమామి విఘ్నేశ్వర పాదపంకజం ||"), listOf("జయ గణేశ జయ గణేశ జయ గణేశ దేవా, మంగళ హారతి గైకొనుమా గజాననా!"), R.drawable.img_deity_ganesha_1795255342132).copy(deityKey = "ganesha"),
+        standardPoojaDeity("pooja_durga", "శ్రీ దుర్గామాత", "సర్వ మంగళ మాంగళ్యే శివే సర్వార్థ సాధికే | శరణ్యే త్ర్యంబకే గౌరీ నారాయణి నమోస్తుతే ||", "కుంకుమ అర్చన పూజ", "లలితా సంధ్యా ఆరాధన", listOf("యా దేవీ సర్వభూతేషు శక్తిరూపేణ సంస్థితా | నమస్తస్యై నమస్తస్యై నమస్తస్యై నమో నమః ||"), listOf("జయ మంగళం కనకదుర్గమ్మకు, మంగళ హారతి జగన్మాతకు!"), R.drawable.img_deity_durga_1795255341355).copy(deityKey = "durga"),
+        standardPoojaDeity("pooja_lakshmi", "శ్రీ మహాలక్ష్మీ దేవి", "ఓం శ్రీం హ్రీం శ్రీం కమలే కమలాలయే ప్రసీద ప్రసీద శ్రీం మహాలక్ష్మ్యై నమః", "శుక్రవార లక్ష్మీ పూజ", "సంధ్యా దీప లక్ష్మీ ఆరాధన", listOf("నమస్తేస్తు మహామాయే శ్రీపీఠే సురపూజితే | శంఖచక్ర గదాహస్తే మహాలక్ష్మి నమోస్తుతే ||"), listOf("జయ మంగళం మహాలక్ష్మీ దేవికి మంగళ హారతి!"), R.drawable.img_deity_lakshmi_1795255408015).copy(deityKey = "lakshmi"),
+        standardPoojaDeity("pooja_saraswati", "శ్రీ సరస్వతీ దేవి", "యా కుందేందు తుషారహార ధవళా యా శుభ్రవస్త్రావృతా | యా వీణావరదండ మండితకరా", "విద్యా సరస్వతీ అర్చన", "శారదా సంధ్యా వందనం", listOf("సరస్వతి నమస్తుభ్యం వరదే కామరూపిణి | విద్యారంభం కరిష్యామి సిద్ధిర్భవతు మే సదా ||"), listOf("జయ మంగళం వీణాపాణి సరస్వతీ మాతకు హారతి!"), R.drawable.img_deity_saraswati_1795255408541).copy(deityKey = "saraswati"),
+        standardPoojaDeity("pooja_venkateswara", "శ్రీ వేంకటేశ్వర స్వామి", "ఓం నమో వేంకటేశాయ | శ్రియః కాంతాయ కల్యాణ నిధయే నిధయేర్థినాం ||", "సుప్రభాత వేంకటేశ్వర అర్చన", "గోవింద సంధ్యా సేవ", listOf("వినా వేంకటేశం న నాథో న నాథః సదా వేంకటేశం స్మరామి స్మరామి | హరే వేంకటేశ ప్రసీద ప్రసీద ప్రియం వేంకటేశ ప్రయచ్ఛ ప్రయచ్ఛ ||"), listOf("మంగళం వేంకటేశాయ, శ్రీనివాస గోవిందా మంగళ హారతి!"), R.drawable.img_deity_venkateswara_1795255435024).copy(deityKey = "venkateswara")
     )
 
     val festivals: List<FestivalItem> = listOf(
@@ -319,13 +470,18 @@ object DevotionalExtrasCatalog {
     )
 
     val wallpapers: List<WallpaperItem> = listOf(
-        WallpaperItem("wp_temple_gold", "దివ్య గోపుర సంధ్యా దీపం", "వేంకటేశ్వర", "శ్రీ వేంకటేశ్వర స్వామి కృప మీ ఇంటిని కాంతితో నింపుగాక.", R.drawable.img_splash_temple_1795150293439, isDailyFeatured = true),
-        WallpaperItem("wp_rama_ashram", "తపోవన శ్రీరామ ఆశ్రమం", "శ్రీరాముడు", "సత్యం, ధర్మం, శాంతి — జై శ్రీరామ్!", R.drawable.img_ramayanam_hero_1795150308731),
-        WallpaperItem("wp_krishna_flute", "యమునా తీర వేణుగానం", "శ్రీకృష్ణుడు", "ప్రేమ, ఆనందం మరియు భక్తి — జై శ్రీకృష్ణ!", R.drawable.img_krishna_bhagavatam_1795150293541),
-        WallpaperItem("wp_shiva_sanctum", "బిల్వార్చిత శివలింగం", "పరమశివుడు", "ఓం నమః శివాయ — శాశ్వత మనోశాంతి.", R.drawable.img_shiva_temple_1795150293825),
-        WallpaperItem("wp_hanuman_dawn", "రామదూత భక్తి ప్రభ", "హనుమాన్", "బుద్ధిర్బలం యశో ధైర్యం — జై హనుమాన్!", R.drawable.img_ramayanam_hero_1795150308731),
-        WallpaperItem("wp_ganesha_diya", "శుభ దీప విఘ్నహర్త", "వినాయకుడు", "శుక్లాంబరధరం విష్ణుం — సకల కార్యసిద్ధి.", R.drawable.img_app_icon_foreground_1795150291640),
-        WallpaperItem("wp_durga_glow", "కనకదుర్గ దివ్య కాంతి", "దుర్గామాత", "సర్వ మంగళ మాంగళ్యే — అమ్మవారి ఆశీస్సులు.", R.drawable.img_splash_temple_1795150293439)
+        WallpaperItem("wp_venkateswara_hd", "శ్రీ వేంకటేశ్వర దివ్య అలంకారం", "వేంకటేశ్వర", "శ్రీ వేంకటేశ్వర స్వామి కృప మీ ఇంటిని కాంతితో నింపుగాక.", R.drawable.img_deity_venkateswara_1795255435024, isDailyFeatured = true, deityKey = "venkateswara", resolutionLabel = "1080p HD", searchKeywords = listOf("venkateswara", "balaji", "tirumala", "వేంకటేశ్వర")),
+        WallpaperItem("wp_hanuman_dawn", "వీర ఆంజనేయ భక్తి ప్రభ", "హనుమాన్", "బుద్ధిర్బలం యశో ధైర్యం నిర్భయత్వం — జై హనుమాన్!", R.drawable.img_deity_hanuman_1795255342124, deityKey = "hanuman", resolutionLabel = "1080p HD", searchKeywords = listOf("hanuman", "anjaneyudu", "హనుమాన్")),
+        WallpaperItem("wp_rama_ashram", "కోదండరామ దివ్య దర్శనం", "శ్రీరాముడు", "సత్యం, ధర్మం, శాంతి — జై శ్రీరామ్!", R.drawable.img_ramayanam_hero_1795150308731, deityKey = "rama", resolutionLabel = "1080p HD", searchKeywords = listOf("rama", "ramayanam", "శ్రీరాముడు")),
+        WallpaperItem("wp_krishna_flute", "యమునా తీర వేణుగోపాలుడు", "శ్రీకృష్ణుడు", "ప్రేమ, ఆనందం మరియు భక్తి — జై శ్రీకృష్ణ!", R.drawable.img_krishna_bhagavatam_1795150293541, deityKey = "krishna", resolutionLabel = "1080p HD", searchKeywords = listOf("krishna", "gopala", "శ్రీకృష్ణుడు")),
+        WallpaperItem("wp_shiva_sanctum", "బిల్వార్చిత పవిత్ర శివలింగం", "పరమశివుడు", "ఓం నమః శివాయ — శాశ్వత మనోశాంతి.", R.drawable.img_shiva_temple_1795150293825, deityKey = "shiva", resolutionLabel = "1080p HD", searchKeywords = listOf("shiva", "lingam", "పరమశివుడు")),
+        WallpaperItem("wp_ganesha_gold", "సువర్ణ మహాగణపతి ఆశీస్సు", "వినాయకుడు", "వక్రతుండ మహాకాయ — సకల కార్యసిద్ధి.", R.drawable.img_deity_ganesha_1795255342132, deityKey = "ganesha", resolutionLabel = "1080p HD", searchKeywords = listOf("ganesha", "vinayaka", "వినాయకుడు")),
+        WallpaperItem("wp_durga_glow", "సింహవాహిని శ్రీ దుర్గామాత", "దుర్గామాత", "సర్వ మంగళ మాంగళ్యే — అమ్మవారి అభయ ఆశీస్సులు.", R.drawable.img_deity_durga_1795255341355, deityKey = "durga", resolutionLabel = "1080p HD", searchKeywords = listOf("durga", "devi", "దుర్గామాత")),
+        WallpaperItem("wp_lakshmi_lotus", "పద్మవాసిని శ్రీ మహాలక్ష్మి", "మహాలక్ష్మి", "శుభం, సంపద మరియు శాంతి — శ్రీ మహాలక్ష్మీ కటాక్షం.", R.drawable.img_deity_lakshmi_1795255408015, deityKey = "lakshmi", resolutionLabel = "1080p HD", searchKeywords = listOf("lakshmi", "mahalakshmi", "మహాలక్ష్మి")),
+        WallpaperItem("wp_saraswati_veena", "వీణాపాణి శ్రీ సరస్వతీ దేవి", "సరస్వతి", "యా కుందేందు తుషారహార ధవళా — విద్యా జ్ఞాన ప్రాప్తి.", R.drawable.img_deity_saraswati_1795255408541, deityKey = "saraswati", resolutionLabel = "1080p HD", searchKeywords = listOf("saraswati", "vidya", "సరస్వతి")),
+        WallpaperItem("wp_temple_gold", "దివ్య ఆలయ గోపుర సంధ్యా దీపం", "పుణ్యక్షేత్రాలు", "గోపుర దర్శనం పాప నాశనం — సకల శుభ ప్రాప్తి.", R.drawable.img_splash_temple_1795150293439, deityKey = "temple", resolutionLabel = "1080p HD", searchKeywords = listOf("temple", "gopuram", "ఆలయం", "పుణ్యక్షేత్రాలు")),
+        WallpaperItem("wp_hanuman_sanjeevani", "సంకట మోచన శ్రీ హనుమాన్", "హనుమాన్", "మనోజవం మారుత తుల్యవేగం — నిర్భయత్వం & ఆరోగ్యం.", R.drawable.img_deity_hanuman_1795255342124, deityKey = "hanuman", resolutionLabel = "1080p HD", searchKeywords = listOf("hanuman", "sanjeevani", "హనుమాన్")),
+        WallpaperItem("wp_krishna_gita", "గీతాచార్య శ్రీకృష్ణ తేజస్సు", "శ్రీకృష్ణుడు", "ధర్మో రక్షతి రక్షితః — నిష్కామ కర్మయోగ సందేశం.", R.drawable.img_krishna_bhagavatam_1795150293541, deityKey = "krishna", resolutionLabel = "1080p HD", searchKeywords = listOf("krishna", "gita", "శ్రీకృష్ణుడు"))
     )
 
     val quizzes: List<QuizItem> = listOf(
@@ -369,10 +525,17 @@ object DevotionalExtrasCatalog {
             titleTelugu = "దృశ్య రామాయణం — సుందరకాండ",
             categoryTelugu = "రామాయణం",
             imageRes = R.drawable.img_ramayanam_hero_1795150308731,
+            deityKey = "rama",
+            deityDisplayTelugu = "శ్రీరాముడు & హనుమంతుడు",
+            descriptionTelugu = "మహేంద్రగిరి నుండి లంకకు హనుమంతుని మహా ప్రయాణం, అశోకవనంలో సీతాదర్శనం మరియు శ్రీరామునికి శుభవార్త.",
+            moralTelugu = "అచంచలమైన రామభక్తి మరియు సేవాభావం అసాధ్యాన్ని సుసాధ్యం చేస్తాయి.",
+            relatedStoryId = "story_ramayanam",
+            searchKeywords = listOf("ramayanam", "sundarakanda", "sita", "hanuman", "రామాయణం", "సుందరకాండ"),
             scenes = listOf(
                 AnimatedScene(1, "మహేంద్రగిరి సంకల్పం", "జాంబవంతుని మాటలతో తన అపార శక్తిని గుర్తుచేసుకున్న హనుమంతుడు మహేంద్రగిరి శిఖరం నుండి 'జై శ్రీరామ్' అని గర్జిస్తూ ఆకాశంలోకి ఎగిరాడు.", "sunrise", "దృశ్యం 1 • గగన పయనం"),
-                AnimatedScene(2, "అశోకవనంలో సీతాదర్శనం", "నూరు యోజనాల సముద్రాన్ని దాటి లంకలోని అశోకవనంలో శ్రీరామ నామాన్ని జపిస్తున్న సీతామాతను దర్శించి హనుమంతుడు శ్రీరాముని అంగుళీయకాన్ని సమర్పించాడు.", "garden", "దృశ్యం 2 • భక్తి సమాగమం"),
-                AnimatedScene(3, "శ్రీరామునికి శుభవార్త", "సీతమ్మ చూడామణిని తీసుకుని తిరిగి వచ్చిన హనుమంతుడు 'చూశాను సీతను' అని చెప్పగా, శ్రీరాముడు ఆనందంతో ఆంజనేయుని హృదయానికి హత్తుకున్నాడు.", "golden_aura", "దృశ్యం 3 • రామ ఆలింగనం")
+                AnimatedScene(2, "సముద్ర లంఘనం & విఘ్న జయం", "మైనాక పర్వతం, సురస, సింహిక పరీక్షలను తన బుద్ధిబలంతో, వినయంతో దాటి నూరు యోజనాల మహాసముద్రాన్ని లంఘించి లంకకు చేరాడు.", "twilight", "దృశ్యం 2 • అజేయ సంకల్పం"),
+                AnimatedScene(3, "అశోకవనంలో సీతాదర్శనం", "లంకలోని అశోకవనంలో నిరంతరం శ్రీరామ నామాన్ని జపిస్తున్న సీతామాతను దర్శించి, హనుమంతుడు శ్రీరాముని అంగుళీయకాన్ని సమర్పించి ధైర్యం చెప్పాడు.", "garden", "దృశ్యం 3 • భక్తి సమాగమం"),
+                AnimatedScene(4, "శ్రీరామునికి శుభవార్త", "సీతమ్మ చూడామణిని తీసుకుని తిరిగి వచ్చిన హనుమంతుడు 'చూశాను సీతను' అని చెప్పగా, శ్రీరాముడు ఆనందంతో ఆంజనేయుని హృదయానికి హత్తుకున్నాడు.", "golden_aura", "దృశ్యం 4 • రామ ఆలింగనం")
             )
         ),
         AnimatedStory(
@@ -380,20 +543,143 @@ object DevotionalExtrasCatalog {
             titleTelugu = "బాలకృష్ణుడు & గోవర్ధన గిరి",
             categoryTelugu = "కృష్ణ లీలలు",
             imageRes = R.drawable.img_krishna_bhagavatam_1795150293541,
+            deityKey = "krishna",
+            deityDisplayTelugu = "శ్రీకృష్ణుడు",
+            descriptionTelugu = "రేపల్లె వేణుగానం, గోకుల వాసులను కాపాడటానికి బాలకృష్ణుడు గోవర్ధన పర్వతాన్ని చిటికెన వేలిపై ఎత్తిన అద్భుత లీల.",
+            moralTelugu = "ప్రకృతిని గౌరవించడం మరియు అహంకారాన్ని వీడటం నిజమైన దైవభక్తి.",
+            relatedStoryId = "story_bhagavatam",
+            searchKeywords = listOf("krishna", "govardhana", "gopala", "కృష్ణ", "గోవర్ధన"),
             scenes = listOf(
                 AnimatedScene(1, "రేపల్లె వేణుగానం", "యమునా నదీ తీరాన కదంబ వృక్షం కింద బాలకృష్ణుడు వేణువు ఊదుతుండగా నెమళ్ళు నాట్యం చేశాయి, గోవులన్నీ పరవశించిపోయాయి.", "twilight", "దృశ్యం 1 • మధుర వేణుగానం"),
-                AnimatedScene(2, "గోవర్ధన గిరిధారి", "ఇంద్రుడు కురిపించిన కుంభవృష్టి నుండి గోకుల వాసులను కాపాడటానికి బాలకృష్ణుడు తన చిటికెన వేలిపై గోవర్ధన పర్వతాన్ని గొడుగులా ఎత్తాడు.", "sunrise", "దృశ్యం 2 • గోకుల రక్షణ"),
-                AnimatedScene(3, "ఇంద్రుని శరణాగతి", "బాలకృష్ణుని మహిమను గ్రహించిన దేవేంద్రుడు తన అహంకారాన్ని వీడి శ్రీకృష్ణునికి నమస్కరించి 'గోవిందుడు' అని కీర్తించాడు.", "golden_aura", "దృశ్యం 3 • గోవింద నామం")
+                AnimatedScene(2, "గోవర్ధన పూజా సందేశం", "ప్రతి సంవత్సరం ఆహారం, మేత, నీరు అందించే గోవర్ధన పర్వతాన్ని మరియు గోవులను పూజించాలని బాలకృష్ణుడు గోకుల వాసులకు బోధించాడు.", "garden", "దృశ్యం 2 • ప్రకృతి గౌరవం"),
+                AnimatedScene(3, "గోవర్ధన గిరిధారి", "ఇంద్రుడు కురిపించిన కుంభవృష్టి నుండి గోకుల వాసులను, పశువులను కాపాడటానికి బాలకృష్ణుడు తన చిటికెన వేలిపై ఏడు రోజులు గోవర్ధన పర్వతాన్ని గొడుగులా ఎత్తాడు.", "sunrise", "దృశ్యం 3 • గోకుల రక్షణ"),
+                AnimatedScene(4, "ఇంద్రుని శరణాగతి", "బాలకృష్ణుని మహిమను గ్రహించిన దేవేంద్రుడు తన అహంకారాన్ని వీడి శ్రీకృష్ణునికి నమస్కరించి 'గోవిందుడు' అని కీర్తించాడు.", "golden_aura", "దృశ్యం 4 • గోవింద నామం")
             )
         ),
         AnimatedStory(
             id = "anim_hanuman",
             titleTelugu = "బాల హనుమాన్ & సూర్యబింబం",
             categoryTelugu = "హనుమాన్ చరిత్ర",
-            imageRes = R.drawable.img_ramayanam_hero_1795150308731,
+            imageRes = R.drawable.img_deity_hanuman_1795255342124,
+            deityKey = "hanuman",
+            deityDisplayTelugu = "శ్రీ ఆంజనేయ స్వామి",
+            descriptionTelugu = "ఉదయిస్తున్న సూర్యుడిని పండు అనుకుని ఎగిరిన బాల హనుమంతుడు సకల దేవతల వరాలను మరియు సూర్యుని వద్ద వేద విద్యను పొందిన దృశ్య కథ.",
+            moralTelugu = "శక్తికి వినయం, విద్య తోడైనప్పుడే మనిషి లోకహితుడవుతాడు.",
+            relatedStoryId = "story_hanuman_charitra",
+            searchKeywords = listOf("hanuman", "sun", "surya", "హనుమాన్", "సూర్యుడు"),
             scenes = listOf(
-                AnimatedScene(1, "ఉదయ సూర్యుని దర్శనం", "ఉదయిస్తున్న ఎర్రని సూర్యుడిని మధురమైన పండు అనుకున్న బాల మారుతి ఆకలితో ఆకాశంలోకి ఎగిరాడు.", "sunrise", "దృశ్యం 1 • బాల్య విక్రమం"),
-                AnimatedScene(2, "దేవతల వరప్రదానం", "బ్రహ్మ, ఇంద్ర, సూర్య, వాయు దేవతలంతా బాల హనుమంతుని ఆశీర్వదించి అపారమైన శక్తి, తేజస్సు, చిరంజీవిత్వాన్ని ప్రసాదించారు.", "golden_aura", "దృశ్యం 2 • దివ్య వరాలు")
+                AnimatedScene(1, "ఉదయ సూర్యుని దర్శనం", "అంజనాద్రిలో ఉదయిస్తున్న ఎర్రని సూర్యుడిని మధురమైన మామిడి పండు అనుకున్న బాల మారుతి ఆకలితో ఆకాశంలోకి ఎగిరాడు.", "sunrise", "దృశ్యం 1 • బాల్య విక్రమం"),
+                AnimatedScene(2, "వాయుదేవుని వాత్సల్యం", "బాల మారుతికి సూర్యవేడి తగలకుండా వాయుదేవుడు చల్లని గాలిని వీచాడు. దేవతలంతా బాలుని నిర్మల ధైర్యాన్ని చూసి ఆశ్చర్యపోయారు.", "twilight", "దృశ్యం 2 • అమిత బలం"),
+                AnimatedScene(3, "దేవతల వరప్రదానం", "బ్రహ్మ, ఇంద్ర, సూర్య, వాయు దేవతలంతా బాల హనుమంతుని ఆశీర్వదించి అపారమైన శక్తి, తేజస్సు, చిరంజీవిత్వాన్ని ప్రసాదించారు.", "golden_aura", "దృశ్యం 3 • దివ్య వరాలు"),
+                AnimatedScene(4, "సూర్యుని వద్ద విద్యాభ్యాసం", "రథానికి ఎదురుగా వెనక్కి నడుస్తూనే సూర్యభగవానుని వద్ద నవ వ్యాకరణాలు నేర్చుకుని హనుమంతుడు 'బుద్ధిమతాం వరిష్ఠం' అయ్యాడు.", "garden", "దృశ్యం 4 • వినయ జ్ఞానం")
+            )
+        ),
+        AnimatedStory(
+            id = "anim_ganesha",
+            titleTelugu = "వినాయకుడి జ్ఞాన ప్రదక్షిణ",
+            categoryTelugu = "గణేశ కథలు",
+            imageRes = R.drawable.img_deity_ganesha_1795255342132,
+            deityKey = "ganesha",
+            deityDisplayTelugu = "శ్రీ మహాగణపతి",
+            descriptionTelugu = "కైలాసంలో జరిగిన జ్ఞాన ఫల పోటీలో తల్లిదండ్రులే సమస్త విశ్వమని నిరూపించిన బాల గణేశుని హృద్యమైన దృశ్య కథ.",
+            moralTelugu = "తల్లిదండ్రుల గౌరవం మరియు ప్రశాంత వివేకం ఎప్పటికీ విజయాన్ని అందిస్తాయి.",
+            relatedStoryId = "balala_ganesha_parents",
+            searchKeywords = listOf("ganesha", "vinayaka", "kailasa", "వినాయకుడు", "గణేశ"),
+            scenes = listOf(
+                AnimatedScene(1, "కైలాసంలో జ్ఞాన ఫలం", "నారద మహర్షి కైలాసానికి అరుదైన బంగారు జ్ఞాన ఫలాన్ని తీసుకురాగా, ముల్లోకాల ప్రదక్షిణ పోటీ ప్రకటించబడింది.", "sunrise", "దృశ్యం 1 • దివ్య పోటీ"),
+                AnimatedScene(2, "కుమారస్వామి విశ్వయాత్ర", "వేగవంతుడైన కుమారస్వామి తన నెమలి వాహనంపై విశ్వప్రదక్షిణకు బయలుదేరగా, వినాయకుడు ప్రశాంతంగా ఆలోచించాడు.", "twilight", "దృశ్యం 2 • శాంత చింతన"),
+                AnimatedScene(3, "మాతాపితరులే విశ్వం", "పార్వతీపరమేశ్వరులకు భక్తితో మూడు ప్రదక్షిణలు చేసి, వారే తన సమస్త లోకమని వినాయకుడు వినయంగా నమస్కరించాడు.", "garden", "దృశ్యం 3 • మాతృపితృ భక్తి"),
+                AnimatedScene(4, "ప్రథమ పూజ్యుని ఆశీస్సు", "గణపతి వివేకానికి ముగ్ధులైన శివపార్వతులు జ్ఞాన ఫలాన్ని అందించి, సర్వ శుభకార్యాలలో ప్రథమ పూజ్యుడిగా ఆశీర్వదించారు.", "golden_aura", "దృశ్యం 4 • గణాధిపత్యం")
+            )
+        ),
+        AnimatedStory(
+            id = "anim_shiva_markandeya",
+            titleTelugu = "మృత్యుంజయ శివభక్తి — బాల మార్కండేయుడు",
+            categoryTelugu = "శివ పురాణం",
+            imageRes = R.drawable.img_shiva_temple_1795150293825,
+            deityKey = "shiva",
+            deityDisplayTelugu = "శ్రీ పరమశివుడు",
+            descriptionTelugu = "పదహారేళ్ళ ఆయుష్షును శివభక్తితో జయించి చిరంజీవిగా మారిన బాల మార్కండేయుని దృశ్య గాథ.",
+            moralTelugu = "నిర్భయమైన విశ్వాసం మరియు శరణాగతి మృత్యుభయాన్ని సైతం తొలగిస్తాయి.",
+            relatedStoryId = "balala_markandeya_shiva",
+            searchKeywords = listOf("shiva", "markandeya", "mrityunjaya", "శివ", "మార్కండేయ"),
+            scenes = listOf(
+                AnimatedScene(1, "బాల మార్కండేయుని భక్తి", "మృకండ మహర్షి కుమారుడైన మార్కండేయుడు చిన్ననాటి నుండే 'ఓం నమః శివాయ' అంటూ మహాదేవుని సేవలో నిమగ్నమయ్యేవాడు.", "sunrise", "దృశ్యం 1 • బాల్య సాధన"),
+                AnimatedScene(2, "ఆలయంలో మహామృత్యుంజయ జపం", "పదహారవ ఏట ఆఖరి రోజున భయపడకుండా శివాలయంలో బిల్వదళాలతో మహామృత్యుంజయ మంత్రం జపించాడు.", "twilight", "దృశ్యం 2 • అచంచల ధ్యానం"),
+                AnimatedScene(3, "శివలింగ ఆలింగనం", "సంకట క్షణంలో మార్కండేయుడు శివలింగాన్ని ప్రేమతో ఆలింగనం చేసుకుని పరమేశ్వరుని శరణు కోరాడు.", "garden", "దృశ్యం 3 • సంపూర్ణ శరణాగతి"),
+                AnimatedScene(4, "కాలసంహార శివానుగ్రహం", "లింగం నుండి ప్రత్యక్షమైన పరమశివుడు తన భక్తుని రక్షించి, శాశ్వత చిరంజీవి వరాన్ని ప్రసాదించాడు.", "golden_aura", "దృశ్యం 4 • మృత్యుంజయ వరం")
+            )
+        ),
+        AnimatedStory(
+            id = "anim_prahlada",
+            titleTelugu = "భక్త ప్రహ్లాదుడు & శ్రీ నరసింహ ఆవిర్భావం",
+            categoryTelugu = "భాగవతం",
+            imageRes = R.drawable.img_krishna_bhagavatam_1795150293541,
+            deityKey = "vishnu",
+            deityDisplayTelugu = "శ్రీ లక్ష్మీ నరసింహ స్వామి",
+            descriptionTelugu = "సత్యనిష్ఠ గల బాల ప్రహ్లాదుని రక్షించడానికి స్తంభం నుండి ఆవిర్భవించిన శ్రీ నరసింహ స్వామి దృశ్య కథ.",
+            moralTelugu = "పరమాత్మ సర్వత్రా ఉన్నాడు — సత్యం ఎప్పటికీ జయిస్తుంది.",
+            relatedStoryId = "balala_prahlada_truth",
+            searchKeywords = listOf("prahlada", "narasimha", "vishnu", "ప్రహ్లాద", "నరసింహ"),
+            scenes = listOf(
+                AnimatedScene(1, "నారాయణ నామస్మరణ", "రాక్షస రాజభవనంలో పుట్టినా బాల ప్రహ్లాదుడు సదా 'ఓం నమో నారాయణాయ' జపిస్తూ స్నేహితులకు దయను నేర్పేవాడు.", "sunrise", "దృశ్యం 1 • నిర్మల భక్తి"),
+                AnimatedScene(2, "కఠిన పరీక్షలలో దైవరక్షణ", "అగ్ని, మదపుటేనుగులు, పర్వత శిఖరం — ఎన్ని ఆపదలు ఎదురైనా శ్రీహరి కృప ప్రహ్లాదుని పూలపాన్పులా కాపాడింది.", "twilight", "దృశ్యం 2 • అభయ రక్షణ"),
+                AnimatedScene(3, "ఇందుగలడు అందులేడని సందేహము వలదు", "సభామండపంలో 'హరి ఈ స్తంభంలో ఉన్నాడా?' అని తండ్రి ప్రశ్నించగా, ప్రహ్లాదుడు ప్రశాంతంగా 'సర్వత్రా ఉన్నాడు' అని చెప్పాడు.", "garden", "దృశ్యం 3 • సత్యవాక్కు"),
+                AnimatedScene(4, "శ్రీ నరసింహ ఆవిర్భావం", "స్తంభం చీల్చుకుని ఆవిర్భవించిన శ్రీ లక్ష్మీ నరసింహ స్వామి ధర్మాన్ని నిలబెట్టి, బాల ప్రహ్లాదుని తలపై చేయి ఉంచి ఆశీర్వదించాడు.", "golden_aura", "దృశ్యం 4 • భక్త రక్షణ")
+            )
+        ),
+        AnimatedStory(
+            id = "anim_durga",
+            titleTelugu = "శ్రీ దుర్గామాత — మహిషాసుర మర్దనం",
+            categoryTelugu = "దేవీ మహాత్మ్యం",
+            imageRes = R.drawable.img_deity_durga_1795255341355,
+            deityKey = "durga",
+            deityDisplayTelugu = "శ్రీ దుర్గామాత",
+            descriptionTelugu = "దేవతలందరి తేజస్సుతో సింహవాహినిగా అవతరించి అధర్మాన్ని అంతమొందించిన జగన్మాత శ్రీ దుర్గాదేవి దృశ్య కథ.",
+            moralTelugu = "మంచితనం మరియు ఐకమత్య శక్తి ముందు ఎలాంటి అధర్మమూ నిలవదు.",
+            relatedStoryId = "story_devi_vishnu_sai",
+            searchKeywords = listOf("durga", "devi", "mahishasura", "navaratri", "దుర్గామాత", "దేవీ"),
+            scenes = listOf(
+                AnimatedScene(1, "దేవతల ప్రార్థన", "మహిషాసురుని అహంకారంతో లోకాలన్నీ బాధపడుతుండగా, సకల దేవతలు జగన్మాత ఆదిపరాశక్తిని ప్రార్థించారు.", "twilight", "దృశ్యం 1 • లోక వేదన"),
+                AnimatedScene(2, "సింహవాహిని ఆవిర్భావం", "త్రిమూర్తులు, దేవతల దివ్య తేజస్సు ఒక్కటై అష్టభుజాలతో, సింహవాహనంపై శ్రీ దుర్గాదేవి దివ్యంగా అవతరించింది.", "sunrise", "దృశ్యం 2 • శక్తి స్వరూపం"),
+                AnimatedScene(3, "నవరాత్రి ధర్మ విజయం", "తొమ్మిది రోజుల పాటు అధర్మ శక్తులను ఎదుర్కొని, విజయదశమి నాడు అమ్మవారు మహిషాసురుని సంహరించి లోకాలకు శాంతిని ప్రసాదించింది.", "golden_aura", "దృశ్యం 3 • విజయదశమి"),
+                AnimatedScene(4, "ఇంద్రకీలాద్రి అభయం", "కనకదుర్గమ్మగా భక్తులకు నిరంతరం ధైర్యం, రక్షణ మరియు సకల మంగళాలను ప్రసాదిస్తోంది.", "garden", "దృశ్యం 4 • జగన్మాత కరుణ")
+            )
+        ),
+        AnimatedStory(
+            id = "anim_lakshmi",
+            titleTelugu = "శ్రీ మహాలక్ష్మీ ఆవిర్భావం & కనకధార",
+            categoryTelugu = "లక్ష్మీ కథలు",
+            imageRes = R.drawable.img_deity_lakshmi_1795255408015,
+            deityKey = "lakshmi",
+            deityDisplayTelugu = "శ్రీ మహాలక్ష్మీ దేవి",
+            descriptionTelugu = "క్షీరసాగర మథనంలో బంగారు పద్మంపై ఆవిర్భవించిన శ్రీ మహాలక్ష్మీ దేవి మరియు ఆదిశంకరుల కనకధారా కరుణ దృశ్య కథ.",
+            moralTelugu = "శుభ్రత, శాంతి మరియు నిస్వార్థ దానగుణం ఉన్న ఇంట లక్ష్మీదేవి నివసిస్తుంది.",
+            relatedStoryId = "story_lakshmi_kathalu",
+            searchKeywords = listOf("lakshmi", "mahalakshmi", "kanakadhara", "లక్ష్మి", "కనకధార"),
+            scenes = listOf(
+                AnimatedScene(1, "క్షీరసాగర మథనం", "దేవతలు మందర పర్వతంతో క్షీరసాగరాన్ని మథిస్తుండగా దివ్య సువాసనలతో సముద్రం కాంతివంతమైంది.", "twilight", "దృశ్యం 1 • సాగర మథనం"),
+                AnimatedScene(2, "పద్మవాసిని ఆవిర్భావం", "వికసించిన బంగారు కమలంపై ఆసీనురాలై శ్రీ మహాలక్ష్మీ దేవి అవతరించి శ్రీమహావిష్ణువును వరించింది.", "sunrise", "దృశ్యం 2 • మహాలక్ష్మీ వైభవం"),
+                AnimatedScene(3, "పేద ఇల్లాలి ఉసిరికాయ భిక్ష", "తన వద్ద ఉన్న ఒకే ఒక్క ఉసిరికాయను భక్తితో బాల శంకరులకు దానం చేసిన పేద ఇల్లాలి త్యాగానికి శంకరులు కరిగిపోయారు.", "garden", "దృశ్యం 3 • నిస్వార్థ దానం"),
+                AnimatedScene(4, "బంగారు ఉసిరికాయల వర్షం", "ఆదిశంకరుల కనకధారా స్తోత్రానికి ప్రసన్నురాలైన మహాలక్ష్మీ దేవి ఆ ఇంట బంగారు ఉసిరికాయల వర్షం కురిపించింది.", "golden_aura", "దృశ్యం 4 • కనకధారా కృప")
+            )
+        ),
+        AnimatedStory(
+            id = "anim_venkateswara",
+            titleTelugu = "తిరుమల శ్రీనివాస వైభవం",
+            categoryTelugu = "శ్రీ వేంకటేశ్వర",
+            imageRes = R.drawable.img_deity_venkateswara_1795255435024,
+            deityKey = "venkateswara",
+            deityDisplayTelugu = "శ్రీ వేంకటేశ్వర స్వామి",
+            descriptionTelugu = "ఏడుకొండల శేషాచలంపై శ్రీనివాసుని ఆవిర్భావం, పద్మావతీ కల్యాణం మరియు భక్త అన్నమయ్య సంకీర్తనల దృశ్య కథ.",
+            moralTelugu = "కలియుగంలో భక్తితో చేసే నామస్మరణ సకల దుఃఖాలను తొలగిస్తుంది.",
+            relatedStoryId = "story_venkateswara",
+            searchKeywords = listOf("venkateswara", "tirumala", "srinivasa", "annamayya", "వేంకటేశ్వర", "తిరుమల"),
+            scenes = listOf(
+                AnimatedScene(1, "సప్తగిరులపై శ్రీనివాసుడు", "కలియుగ భక్తులను ఉద్ధరించడానికి శ్రీమహావిష్ణువు శేషాచలం ఏడుకొండలపై శ్రీనివాసునిగా వేంచేశాడు.", "sunrise", "దృశ్యం 1 • తిరుమల నివాసం"),
+                AnimatedScene(2, "వకుళాదేవి సేవ", "మాతృప్రేమతో వకుళాదేవి శ్రీనివాసునికి నిత్యం వండిపెడుతూ ఆనందంగా సేవ చేసేది.", "garden", "దృశ్యం 2 • మాతృ వాత్సల్యం"),
+                AnimatedScene(3, "శ్రీనివాస పద్మావతీ కల్యాణం", "సకల దేవతలు, ఋషుల సమక్షంలో నారాయణవనంలో పద్మావతీ శ్రీనివాసుల దివ్య కల్యాణం వైభవంగా జరిగింది.", "golden_aura", "దృశ్యం 3 • దివ్య కల్యాణం"),
+                AnimatedScene(4, "అన్నమయ్య సంకీర్తనలు", "తాళ్ళపాక అన్నమయ్య 32 వేల తెలుగు సంకీర్తనలతో ఏడుకొండల స్వామిని అజరామరంగా కీర్తించాడు.", "twilight", "దృశ్యం 4 • భక్తి సంగీతం")
             )
         ),
         AnimatedStory(
@@ -401,19 +687,17 @@ object DevotionalExtrasCatalog {
             titleTelugu = "అర్జునుని ఏకాగ్రత & గీతోపదేశం",
             categoryTelugu = "మహాభారతం",
             imageRes = R.drawable.img_krishna_bhagavatam_1795150293541,
+            deityKey = "krishna",
+            deityDisplayTelugu = "శ్రీకృష్ణుడు & అర్జునుడు",
+            descriptionTelugu = "ద్రోణాచార్యుల పక్షి కన్ను పరీక్షలో అర్జునుని అద్భుత ఏకాగ్రత మరియు కురుక్షేత్రంలో శ్రీకృష్ణుని భగవద్గీత సందేశం.",
+            moralTelugu = "ఫలితంపై ఆందోళన పడకుండా ఏకాగ్రతతో నీ కర్తవ్యాన్ని నిర్వర్తించు.",
+            relatedStoryId = "story_bhagavad_gita",
+            searchKeywords = listOf("mahabharatam", "arjuna", "gita", "krishna", "మహాభారతం", "భగవద్గీత"),
             scenes = listOf(
                 AnimatedScene(1, "పక్షి కన్ను పరీక్ష", "ద్రోణాచార్యుల పరీక్షలో ఇతర వస్తువులేవీ చూడకుండా కేవలం లక్ష్యమైన పక్షి కంటినే చూసిన అర్జునుడు విజయం సాధించాడు.", "sunrise", "దృశ్యం 1 • ఏకాగ్రత"),
-                AnimatedScene(2, "కురుక్షేత్ర గీతామృతం", "ధర్మ యుద్ధంలో సందిగ్ధంలో ఉన్న అర్జునునికి శ్రీకృష్ణుడు నిష్కామ కర్మయోగాన్ని బోధించి ధైర్యాన్ని నింపాడు.", "golden_aura", "దృశ్యం 2 • భగవద్గీత")
-            )
-        ),
-        AnimatedStory(
-            id = "anim_ganesha",
-            titleTelugu = "వినాయకుడి జ్ఞాన ప్రదక్షిణ",
-            categoryTelugu = "గణేశ కథలు",
-            imageRes = R.drawable.img_shiva_temple_1795150293825,
-            scenes = listOf(
-                AnimatedScene(1, "కైలాస పోటీ", "ముల్లోకాల ప్రదక్షిణ పోటీలో కుమారస్వామి నెమలిపై విశ్వయాత్రకు బయలుదేరగా, వినాయకుడు ప్రశాంతంగా ఆలోచించాడు.", "twilight", "దృశ్యం 1 • వివేకం"),
-                AnimatedScene(2, "మాతాపితరులే విశ్వం", "పార్వతీపరమేశ్వరులకు భక్తితో మూడు ప్రదక్షిణలు చేసి, వారే తన సమస్త లోకమని చాటిచెప్పి గణపతి ప్రథమ పూజ్యుడయ్యాడు.", "golden_aura", "దృశ్యం 2 • ప్రథమ పూజ")
+                AnimatedScene(2, "కురుక్షేత్ర సందిగ్ధం", "ధర్మ యుద్ధం ముందు ఆత్మీయులను చూసి అర్జునుని మనసు చలించిపోయింది. అప్పుడు సారథిగా ఉన్న శ్రీకృష్ణుడు చిరునవ్వుతో అండగా నిలిచాడు.", "twilight", "దృశ్యం 2 • గురు శరణాగతి"),
+                AnimatedScene(3, "నిష్కామ కర్మయోగం", "కర్మణ్యేవాధికారస్తే మా ఫలేషు కదాచన — ధర్మబద్ధంగా నీ కర్తవ్యాన్ని నిర్వర్తించి ఫలితాన్ని దైవానికి అర్పించమని కృష్ణుడు బోధించాడు.", "golden_aura", "దృశ్యం 3 • భగవద్గీత"),
+                AnimatedScene(4, "ధర్మ విజయం", "శ్రీకృష్ణుని గీతామృతంతో మనోబలం పొందిన అర్జునుడు సందేహాలను వీడి ధర్మపక్షాన నిలిచి విజయం సాధించాడు.", "garden", "దృశ్యం 4 • ధర్మో రక్షతి")
             )
         )
     )

@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserProfileDoc": {
+      "title": "User Profile",
+      "description": "Authenticated user devotional profile, contact details, deity/content preferences, and timezone settings.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "description": "User full display name" },
+        "email": { "type": "string", "description": "User email address" },
+        "mobileNumber": { "type": "string", "description": "Optional mobile number" },
+        "dateOfBirth": { "type": "string", "description": "Optional date of birth (YYYY-MM-DD)" },
+        "photoUri": { "type": "string", "description": "Profile avatar URI or photo URL" },
+        "preferredLanguage": { "type": "string", "description": "App preferred language code (e.g., te, en)" },
+        "favoriteDeities": { "type": "array", "items": { "type": "string" }, "description": "Selected favorite deities" },
+        "favoriteCategories": { "type": "array", "items": { "type": "string" }, "description": "Selected preferred devotional categories" },
+        "notificationEnabled": { "type": "boolean", "description": "Master devotional reminder preference" },
+        "timezone": { "type": "string", "description": "IANA timezone identifier (e.g., Asia/Kolkata)" },
+        "theme": { "type": "string", "description": "Theme preference (light or dark)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "email", "preferredLanguage", "favoriteDeities", "favoriteCategories", "notificationEnabled", "timezone", "createdAt", "updatedAt"]
+    },
+    "ReminderDoc": {
+      "title": "Devotional Reminder",
+      "description": "Custom scheduled devotional reminder synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "preferredDeity": { "type": "string" },
+        "contentId": { "type": "string" },
+        "reminderDate": { "type": "string" },
+        "hour": { "type": "integer" },
+        "minute": { "type": "integer" },
+        "repeatType": { "type": "string" },
+        "weekdays": { "type": "array", "items": { "type": "integer" } },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "notificationSound": { "type": "string" },
+        "snoozeMinutes": { "type": "integer" },
+        "timezone": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "hour", "minute", "repeatType", "enabled", "snoozeMinutes", "timezone", "createdAt", "updatedAt"]
+    },
+    "ReminderHistoryDoc": {
+      "title": "Reminder History",
+      "description": "Log of sent, snoozed, completed, or missed reminders.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "reminderId": { "type": "string" },
+        "reminderTitle": { "type": "string" },
+        "scheduledAtMillis": { "type": "integer" },
+        "completedAtMillis": { "type": "integer" },
+        "status": { "type": "string", "enum": ["COMPLETED", "SNOOZED", "MISSED", "SENT"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reminderId", "reminderTitle", "scheduledAtMillis", "status", "createdAt"]
+    },
+    "DevotionalEventDoc": {
+      "title": "Devotional Calendar Event",
+      "description": "Custom devotional event or daily spiritual checklist item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "eventDate": { "type": "string" },
+        "eventTime": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "eventDate", "category", "completed", "createdAt", "updatedAt"]
+    },
+    "FavoriteSyncDoc": {
+      "title": "Favorite Item",
+      "description": "User favorite story, episode, song, temple, sloka, deity, or japam item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["story", "episode", "song", "sloka", "temple", "wallpaper", "deity", "japam"] },
+        "titleTelugu": { "type": "string" },
+        "subtitleTelugu": { "type": "string" },
+        "parentStoryId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemId", "itemType", "titleTelugu", "subtitleTelugu", "createdAt", "updatedAt"]
+    },
+    "UserHistoryDoc": {
+      "title": "User Activity History",
+      "description": "Reading, audio listening, Japam, temple, and reminder activity history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "activityType": { "type": "string", "enum": ["story", "song", "audio", "japam", "reminder", "temple"] },
+        "titleTelugu": { "type": "string" },
+        "subtitleTelugu": { "type": "string" },
+        "progress": { "type": "number" },
+        "positionMs": { "type": "integer" },
+        "chapterId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "lastAccessedMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "contentId", "activityType", "titleTelugu", "progress", "lastAccessedMillis", "createdAt", "updatedAt"]
+    },
+    "AdminRoleDoc": {
+      "title": "Admin Role Assignment",
+      "description": "Authoritative server-verified admin access record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "active", "createdAt"]
+    },
+    "AnnouncementDoc": {
+      "title": "Devotional Announcement",
+      "description": "Admin-managed spiritual announcement or featured daily alert.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string" },
+        "featuredStoryId": { "type": "string" },
+        "deity": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "category", "active", "createdAt", "updatedAt"]
+    },
+    "AdminContentDoc": {
+      "title": "Admin Curated Content",
+      "description": "Admin-managed curated devotional stories, temples, or featured catalog highlights.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "category": { "type": "string" },
+        "deity": { "type": "string" },
+        "description": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "category", "deity", "description", "featured", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfileDoc" },
+      "description": "Per-user devotional profile and personalization preferences"
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderDoc" },
+      "description": "User-owned custom devotional reminders"
+    },
+    "/users/{userId}/reminder_history/{historyId}": {
+      "schema": { "$ref": "#/entities/ReminderHistoryDoc" },
+      "description": "User-owned reminder delivery and completion history"
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/DevotionalEventDoc" },
+      "description": "User-owned custom devotional calendar events and daily checklist"
+    },
+    "/users/{userId}/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/FavoriteSyncDoc" },
+      "description": "User-owned synced devotional favorites"
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/UserHistoryDoc" },
+      "description": "User-owned reading, audio, and spiritual activity history"
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRoleDoc" },
+      "description": "Authoritative admin role records"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/AnnouncementDoc" },
+      "description": "Admin-managed devotional announcements readable by signed-in users"
+    },
+    "/admin_content/{contentId}": {
+      "schema": { "$ref": "#/entities/AdminContentDoc" },
+      "description": "Admin-curated devotional catalog highlights readable by signed-in users"
+    }
+  }
+}

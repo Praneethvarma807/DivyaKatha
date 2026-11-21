@@ -145,4 +145,57 @@ interface DevotionalDao {
 
     @Query("DELETE FROM vratham_records WHERE id = :id")
     suspend fun deleteVratham(id: Long)
+
+    // Downloaded Wallpapers (Offline Gallery)
+    @Query("SELECT * FROM downloaded_wallpapers ORDER BY downloadedAt DESC")
+    fun observeDownloadedWallpapers(): Flow<List<DownloadedWallpaperEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDownloadedWallpaper(item: DownloadedWallpaperEntity)
+
+    @Query("DELETE FROM downloaded_wallpapers WHERE wallpaperId = :wallpaperId")
+    suspend fun deleteDownloadedWallpaper(wallpaperId: String)
+
+    // Recently Played (Stories, Drushya Kathalu, Bhakti Sevalu, Songs, Temples)
+    @Query("SELECT * FROM recently_played ORDER BY playedAt DESC LIMIT 40")
+    fun observeRecentlyPlayed(): Flow<List<RecentlyPlayedEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRecentlyPlayed(item: RecentlyPlayedEntity)
+
+    @Query("DELETE FROM recently_played")
+    suspend fun clearRecentlyPlayed()
+
+    // User Accounts & Sessions (Authentication)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertUserAccount(account: UserAccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUserAccount(account: UserAccountEntity)
+
+    @Query("SELECT * FROM user_accounts WHERE userId = :userId LIMIT 1")
+    suspend fun getUserById(userId: String): UserAccountEntity?
+
+    @Query("SELECT * FROM user_accounts WHERE emailNormalized = :emailNormalized LIMIT 1")
+    suspend fun getUserByEmail(emailNormalized: String): UserAccountEntity?
+
+    @Query("SELECT * FROM user_accounts WHERE mobileNormalized = :mobileNormalized AND mobileNormalized != '' LIMIT 1")
+    suspend fun getUserByMobile(mobileNormalized: String): UserAccountEntity?
+
+    @Query("SELECT * FROM user_accounts WHERE firebaseUid = :firebaseUid LIMIT 1")
+    suspend fun getUserByFirebaseUid(firebaseUid: String): UserAccountEntity?
+
+    @Query("SELECT * FROM user_sessions WHERE id = 1 LIMIT 1")
+    fun observeActiveSession(): Flow<UserSessionEntity?>
+
+    @Query("SELECT * FROM user_sessions WHERE id = 1 LIMIT 1")
+    suspend fun getActiveSession(): UserSessionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertActiveSession(session: UserSessionEntity)
+
+    @Query("DELETE FROM user_sessions")
+    suspend fun clearActiveSession()
 }
+
+

@@ -1,18 +1,12 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,10 +34,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -60,10 +59,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -79,6 +80,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,6 +116,7 @@ import com.example.ui.theme.SaffronOrange
 import com.example.ui.theme.SoftIvory
 import com.example.ui.theme.TempleMaroonDark
 import com.example.viewmodel.DivyaKathaluViewModel
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -122,12 +126,32 @@ fun TempleExplorerScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val favoriteIds = remember(favorites) { favorites.map { it.itemId }.toSet() }
+
     var userLocation by remember { mutableStateOf<Location?>(null) }
     var locationNotice by remember { mutableStateOf<String?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedFilter by remember { mutableStateOf("అన్నీ") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedFilter by rememberSaveable { mutableStateOf("అన్నీ") }
     val templeFilters = remember {
-        listOf("అన్నీ", "ఆంధ్రప్రదేశ్", "తెలంగాణ", "శివాలయాలు", "వైష్ణవ ఆలయాలు", "శక్తి పీఠాలు")
+        listOf(
+            "అన్నీ",
+            "ప్రసిద్ధమైనవి",
+            "ఇష్టమైనవి",
+            "ఆంధ్రప్రదేశ్",
+            "తెలంగాణ",
+            "తమిళనాడు",
+            "కర్ణాటక",
+            "కేరళ",
+            "మహారాష్ట్ర",
+            "ఉత్తర ప్రదేశ్",
+            "ఉత్తరాఖండ్",
+            "గుజరాత్",
+            "రాజస్థాన్",
+            "శివాలయాలు",
+            "వైష్ణవ ఆలయాలు",
+            "శక్తి పీఠాలు"
+        )
     }
 
     fun fetchLastKnownLocation() {
@@ -141,7 +165,7 @@ fun TempleExplorerScreen(
                 userLocation = best
                 locationNotice = "మీ సమీప దూరం ఆధారంగా ఆలయాలు అమర్చబడ్డాయి."
             } else {
-                locationNotice = "ప్రస్తుత లొకేషన్ అందుబాటులో లేదు. అన్ని ప్రముఖ పుణ్యక్షేత్రాలు క్రింద ఉన్నాయి."
+                locationNotice = "ప్రస్తుత లొకేషన్ అందుబాటులో లేదు. భారతదేశంలోని ప్రముఖ పుణ్యక్షేత్రాలు క్రింద ఉన్నాయి."
             }
         } catch (_: Exception) {
             locationNotice = "లొకేషన్ సేవ అందుబాటులో లేదు."
@@ -155,17 +179,34 @@ fun TempleExplorerScreen(
         else locationNotice = "సమీప ఆలయాల దూరం లెక్కించడానికి లొకేషన్ అనుమతి అవసరం."
     }
 
-    val temples = remember(userLocation, searchQuery, selectedFilter) {
+    val temples = remember(userLocation, searchQuery, selectedFilter, favoriteIds) {
         val q = searchQuery.trim().lowercase()
         val base = viewModel.repository.temples.filter { t ->
-            val combined = "${t.nameTelugu} ${t.deityTelugu} ${t.locationTelugu} ${t.addressTelugu} ${t.historyTelugu}".lowercase()
+            val combined = buildString {
+                append(t.nameTelugu).append(' ')
+                append(t.deityTelugu).append(' ')
+                append(t.locationTelugu).append(' ')
+                append(t.addressTelugu).append(' ')
+                append(t.stateEnglish).append(' ')
+                append(t.searchKeywords.joinToString(" "))
+            }.lowercase()
             val matchesQuery = q.isEmpty() || combined.contains(q)
             val matchesFilter = when (selectedFilter) {
-                "ఆంధ్రప్రదేశ్" -> t.addressTelugu.contains("ఆంధ్రప్రదేశ్") || t.locationTelugu.contains("తిరుమల") || t.locationTelugu.contains("విజయవాడ") || t.locationTelugu.contains("శ్రీశైలం") || t.locationTelugu.contains("సింహాచలం") || t.locationTelugu.contains("అన్నవరం") || t.locationTelugu.contains("శ్రీకాళహస్తి")
-                "తెలంగాణ" -> t.addressTelugu.contains("తెలంగాణ") || t.locationTelugu.contains("భద్రాచలం") || t.locationTelugu.contains("యాదాద్రి") || t.locationTelugu.contains("వేములవాడ") || t.locationTelugu.contains("బాసర") || t.locationTelugu.contains("కొండగట్టు")
-                "శివాలయాలు" -> t.deityTelugu.contains("శివ") || t.deityTelugu.contains("మల్లికార్జున") || t.deityTelugu.contains("రాజరాజేశ్వర") || t.deityTelugu.contains("కాళహస్తీశ్వర")
-                "వైష్ణవ ఆలయాలు" -> t.deityTelugu.contains("వేంకటేశ్వర") || t.deityTelugu.contains("రామ") || t.deityTelugu.contains("నరసింహ") || t.deityTelugu.contains("సత్యనారాయణ") || t.deityTelugu.contains("విష్ణు")
-                "శక్తి పీఠాలు" -> t.deityTelugu.contains("దుర్గ") || t.deityTelugu.contains("సరస్వతి") || t.deityTelugu.contains("భ్రమరాంబ") || t.deityTelugu.contains("అమ్మవారు")
+                "ప్రసిద్ధమైనవి" -> t.isFamous
+                "ఇష్టమైనవి" -> t.id in favoriteIds
+                "ఆంధ్రప్రదేశ్" -> t.stateEnglish.equals("Andhra Pradesh", ignoreCase = true)
+                "తెలంగాణ" -> t.stateEnglish.equals("Telangana", ignoreCase = true)
+                "తమిళనాడు" -> t.stateEnglish.equals("Tamil Nadu", ignoreCase = true)
+                "కర్ణాటక" -> t.stateEnglish.equals("Karnataka", ignoreCase = true)
+                "కేరళ" -> t.stateEnglish.equals("Kerala", ignoreCase = true)
+                "మహారాష్ట్ర" -> t.stateEnglish.equals("Maharashtra", ignoreCase = true)
+                "ఉత్తర ప్రదేశ్" -> t.stateEnglish.equals("Uttar Pradesh", ignoreCase = true)
+                "ఉత్తరాఖండ్" -> t.stateEnglish.equals("Uttarakhand", ignoreCase = true)
+                "గుజరాత్" -> t.stateEnglish.equals("Gujarat", ignoreCase = true)
+                "రాజస్థాన్" -> t.stateEnglish.equals("Rajasthan", ignoreCase = true)
+                "శివాలయాలు" -> t.deityKey.equals("shiva", ignoreCase = true)
+                "వైష్ణవ ఆలయాలు" -> t.deityKey.lowercase() in setOf("venkateswara", "krishna", "rama", "vishnu")
+                "శక్తి పీఠాలు" -> t.deityKey.lowercase() in setOf("durga", "lakshmi", "saraswati", "devi")
                 else -> true
             }
             matchesQuery && matchesFilter
@@ -185,7 +226,7 @@ fun TempleExplorerScreen(
     ) {
         DevotionalTopBar(
             titleTelugu = "పుణ్యక్షేత్ర దర్శిని",
-            subtitleTelugu = "ఆంధ్రప్రదేశ్ & తెలంగాణ ప్రముఖ ఆలయాలు",
+            subtitleTelugu = "భారతదేశ ప్రముఖ ${viewModel.repository.temples.size} పుణ్యక్షేత్రాలు",
             onBack = onBack,
             actions = {
                 IconButton(
@@ -204,7 +245,7 @@ fun TempleExplorerScreen(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("ఆలయం, దేవుడు లేదా ప్రాంతం వెతకండి...") },
+            placeholder = { Text("ఆలయం, దేవుడు లేదా రాష్ట్రం వెతకండి...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -234,14 +275,15 @@ fun TempleExplorerScreen(
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = DeepMaroon,
                         selectedLabelColor = BrightGold
-                    )
+                    ),
+                    modifier = Modifier.testTag("temple_filter_$filter")
                 )
             }
         }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             locationNotice?.let { notice ->
@@ -259,12 +301,23 @@ fun TempleExplorerScreen(
             if (temples.isEmpty()) {
                 item {
                     TempleCard(modifier = Modifier.fillMaxWidth()) {
-                        Text("మీ శోధనకు సరిపోయే ఆలయాలు లభించలేదు.", style = MaterialTheme.typography.bodyMedium)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("మీ శోధనకు సరిపోయే ఆలయాలు లభించలేదు.", style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    selectedFilter = "అన్నీ"
+                                }
+                            ) {
+                                Text("అన్ని ఆలయాలు చూపించు")
+                            }
+                        }
                     }
                 }
             }
 
             items(temples, key = { it.id }) { temple ->
+                val isFav = temple.id in favoriteIds
                 val distanceKm = userLocation?.let { loc ->
                     val res = FloatArray(1)
                     Location.distanceBetween(loc.latitude, loc.longitude, temple.latitude, temple.longitude, res)
@@ -275,14 +328,57 @@ fun TempleExplorerScreen(
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.testTag("temple_card_${temple.id}")
                 ) {
-                    Image(
-                        painter = painterResource(temple.imageRes),
-                        contentDescription = temple.nameTelugu,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(145.dp)
-                    )
+                    Box {
+                        Image(
+                            painter = painterResource(temple.imageRes),
+                            contentDescription = temple.nameTelugu,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(148.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = TempleMaroonDark.copy(alpha = 0.85f)
+                            ) {
+                                Text(
+                                    text = temple.locationTelugu,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BrightGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    viewModel.toggleFavorite(
+                                        itemId = temple.id,
+                                        itemType = "temple",
+                                        titleTelugu = temple.nameTelugu,
+                                        subtitleTelugu = "${temple.deityTelugu} • ${temple.locationTelugu}"
+                                    )
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                                    .testTag("temple_fav_${temple.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = "ఇష్టమైన ఆలయం",
+                                    tint = if (isFav) SaffronGlow else SoftIvory
+                                )
+                            }
+                        }
+                    }
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -341,15 +437,35 @@ fun KidsBhaktiModeScreen(
     viewModel: DivyaKathaluViewModel,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val favoriteIds = remember(favorites) { favorites.map { it.itemId }.toSet() }
+
     var showParentExitDialog by remember { mutableStateOf(false) }
     var enteredPin by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
+    var selectedDeityFilter by rememberSaveable { mutableStateOf("అన్నీ") }
 
     // Parent-controlled back lock inside Kids Mode
     BackHandler { showParentExitDialog = true }
 
-    val kidsStories = viewModel.repository.kidsStories
+    val deityFilters = remember {
+        listOf("అన్నీ", "శ్రీకృష్ణుడు", "శ్రీరాముడు", "హనుమాన్", "వినాయకుడు", "పరమశివుడు", "భక్తులు")
+    }
+
+    val allBalala = viewModel.repository.balalaBhaktiStories
+    val displayedStories = remember(allBalala, selectedDeityFilter) {
+        when (selectedDeityFilter) {
+            "శ్రీకృష్ణుడు" -> allBalala.filter { it.deityKey == "krishna" }
+            "శ్రీరాముడు" -> allBalala.filter { it.deityKey == "rama" }
+            "హనుమాన్" -> allBalala.filter { it.deityKey == "hanuman" }
+            "వినాయకుడు" -> allBalala.filter { it.deityKey == "ganesha" }
+            "పరమశివుడు" -> allBalala.filter { it.deityKey == "shiva" }
+            "భక్తులు" -> allBalala.filter { it.deityKey in setOf("vishnu", "shiva", "rama", "krishna") && it.id in setOf("story_balala_prahlada_truth", "story_balala_dhruva_star", "story_balala_kuchela_friendship", "story_balala_shravana_kumara", "story_balala_shabari_devotion", "story_balala_ekalavya_guru") }
+            else -> allBalala
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -371,8 +487,8 @@ fun KidsBhaktiModeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("బాలల భక్తి లోకం", style = MaterialTheme.typography.headlineMedium, color = SoftIvory, fontWeight = FontWeight.Bold)
-                    Text("చిన్నారుల కోసం సరళమైన తెలుగు కథలు & ఆడియో", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFFF59D))
+                    Text("బాలల భక్తి కథలు (${allBalala.size})", style = MaterialTheme.typography.headlineMedium, color = SoftIvory, fontWeight = FontWeight.Bold)
+                    Text("చిన్నారుల కోసం 12 పూర్తి తెలుగు & ఆంగ్ల నీతి కథలు", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFFF59D))
                 }
                 OutlinedButton(
                     onClick = { showParentExitDialog = true },
@@ -387,9 +503,27 @@ fun KidsBhaktiModeScreen(
             }
         }
 
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(deityFilters) { filter ->
+                FilterChip(
+                    selected = selectedDeityFilter == filter,
+                    onClick = { selectedDeityFilter = filter },
+                    label = { Text(filter) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = KidsPeacockTeal,
+                        selectedLabelColor = SoftIvory
+                    ),
+                    modifier = Modifier.testTag("balala_filter_$filter")
+                )
+            }
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -400,9 +534,9 @@ fun KidsBhaktiModeScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("నమస్కారం చిన్నారులూ!", style = MaterialTheme.typography.titleLarge, color = TempleMaroonDark)
+                        Text("నమస్కారం చిన్నారులూ!", style = MaterialTheme.typography.titleLarge, color = TempleMaroonDark, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "బాలకృష్ణుడు, బాల హనుమంతుడు, వినాయకుడు మరియు శ్రీరాముని ఆనందకరమైన నీతి కథలను చదవండి, వినండి!",
+                            text = "బాలకృష్ణుడు, శ్రీరాముడు, హనుమంతుడు, వినాయకుడు, ప్రహ్లాదుడు, ధ్రువుడు, శబరి మరియు శ్రవణకుమారుని సంపూర్ణ నీతి కథలను చదవండి, ఆడియోలో వినండి!",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TempleMaroonDark
                         )
@@ -410,35 +544,112 @@ fun KidsBhaktiModeScreen(
                 }
             }
 
-            itemsIndexed(kidsStories, key = { _, s -> s.id }) { idx, story ->
+            itemsIndexed(displayedStories, key = { _, s -> s.id }) { idx, story ->
                 val accent = listOf(KidsSkyBlue, KidsLotusPink, KidsPeacockTeal, KidsMarigold)[idx % 4]
                 val firstEp = story.chapters.first().episodes.first()
+                val isFav = story.id in favoriteIds
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = Color.White,
                     border = BorderStroke(2.dp, accent.copy(alpha = 0.6f)),
                     shadowElevation = 3.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("balala_story_card_${story.id}")
                 ) {
                     Column {
-                        Image(
-                            painter = painterResource(story.imageRes),
-                            contentDescription = story.titleTelugu,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(135.dp)
-                        )
+                        Box {
+                            Image(
+                                painter = painterResource(story.imageRes),
+                                contentDescription = story.titleTelugu,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(152.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = TempleMaroonDark.copy(alpha = 0.85f)
+                                ) {
+                                    Text(
+                                        text = "${story.deityDisplayTelugu.ifBlank { story.subtitleTelugu }} • ${firstEp.estimatedMinutes} ని.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BrightGold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Row {
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.toggleFavorite(
+                                                itemId = story.id,
+                                                itemType = "story",
+                                                titleTelugu = story.titleTelugu,
+                                                subtitleTelugu = story.subtitleTelugu
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            contentDescription = "ఇష్టమైన కథ",
+                                            tint = if (isFav) KidsLotusPink else SoftIvory
+                                        )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    IconButton(
+                                        onClick = {
+                                            val shareText = "${story.titleTelugu}\n${firstEp.summaryTelugu}\n\nనీతి: ${firstEp.moralTelugu}\n— దివ్య కథలు బాలల భక్తి"
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "కథ షేర్ చేయండి"))
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                                    ) {
+                                        Icon(Icons.Default.Share, contentDescription = "షేర్ చేయండి", tint = SoftIvory)
+                                    }
+                                }
+                            }
+                        }
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(story.titleTelugu, style = MaterialTheme.typography.titleLarge, color = accent)
-                            Text(firstEp.titleTelugu, style = MaterialTheme.typography.titleSmall, color = TempleMaroonDark)
-                            Text(firstEp.moralTelugu, style = MaterialTheme.typography.bodySmall, color = Color(0xFF4E342E))
+                            Text(story.titleTelugu, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Bold)
+                            Text(firstEp.summaryTelugu, style = MaterialTheme.typography.bodyMedium, color = TempleMaroonDark, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = accent.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = firstEp.moralTelugu,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TempleMaroonDark,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
-                                    onClick = { viewModel.playStoryEpisode(story, firstEp) },
+                                    onClick = {
+                                        viewModel.playStoryEpisode(story, firstEp)
+                                        viewModel.openFullScreenStoryPlayer(true)
+                                    },
                                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                                     shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("balala_play_${story.id}")
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -448,9 +659,11 @@ fun KidsBhaktiModeScreen(
                                     onClick = { viewModel.navigateTo(AppRoute.StoryDetail(story.id)) },
                                     border = BorderStroke(1.5.dp, accent),
                                     shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("balala_read_${story.id}")
                                 ) {
-                                    Text("చదవండి", color = accent)
+                                    Text("పూర్తి కథ", color = accent)
                                 }
                             }
                         }
@@ -519,19 +732,28 @@ fun KidsBhaktiModeScreen(
 @Composable
 fun AnimatedStoryModeScreen(
     viewModel: DivyaKathaluViewModel,
+    initialStoryId: String? = null,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     var isFullScreen by remember { mutableStateOf(false) }
     BackHandler {
         if (isFullScreen) isFullScreen = false else onBack()
     }
 
     val stories = viewModel.repository.animatedStories
-    var selectedStoryIdx by remember { mutableIntStateOf(0) }
+    val startIdx = remember(initialStoryId, stories) {
+        if (initialStoryId.isNullOrBlank()) 0
+        else stories.indexOfFirst { it.id == initialStoryId }.takeIf { it >= 0 } ?: 0
+    }
+    var selectedStoryIdx by remember(initialStoryId) { mutableIntStateOf(startIdx) }
     var currentSceneIdx by remember(selectedStoryIdx) { mutableIntStateOf(0) }
 
     val story = stories[selectedStoryIdx]
     val scene = story.scenes[currentSceneIdx]
+    val favKey = "drushya_${story.id}"
+    val isFav = favorites.any { it.itemId == favKey }
 
     Column(
         modifier = Modifier
@@ -540,9 +762,43 @@ fun AnimatedStoryModeScreen(
     ) {
         if (!isFullScreen) {
             DevotionalTopBar(
-                titleTelugu = "దృశ్య కథా లోకం",
-                subtitleTelugu = "యానిమేటెడ్ తెలుగు భక్తి కథలు",
-                onBack = onBack
+                titleTelugu = story.titleTelugu,
+                subtitleTelugu = "${story.categoryTelugu} • దృశ్యం ${currentSceneIdx + 1}/${story.scenes.size}",
+                onBack = onBack,
+                actions = {
+                    IconButton(
+                        onClick = {
+                            viewModel.toggleFavorite(
+                                itemId = favKey,
+                                itemType = "drushya_katha",
+                                titleTelugu = story.titleTelugu,
+                                subtitleTelugu = "${story.categoryTelugu} • ${story.scenes.size} దృశ్యాలు"
+                            )
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "ఇష్టమైన దృశ్య కథ",
+                            tint = if (isFav) SaffronGlow else BrightGold
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "దృశ్య కథ: ${story.titleTelugu}\n${scene.titleTelugu}: ${scene.narrationTelugu}\n— దివ్య కథలు యాప్"
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "షేర్ చేయండి"))
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = "షేర్ చేయండి", tint = BrightGold)
+                    }
+                }
             )
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -552,7 +808,7 @@ fun AnimatedStoryModeScreen(
                     FilterChip(
                         selected = idx == selectedStoryIdx,
                         onClick = { selectedStoryIdx = idx },
-                        label = { Text(st.categoryTelugu) },
+                        label = { Text(st.titleTelugu, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = DeepMaroon,
                             selectedLabelColor = BrightGold
@@ -637,20 +893,22 @@ fun AnimatedStoryModeScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "మునుపటి దృశ్యం")
                     }
                     Button(
-                        onClick = { viewModel.ttsEngine.speakSingleMantra("${scene.titleTelugu}. ${scene.narrationTelugu}") },
+                        onClick = { viewModel.playDrushyaKatha(story, currentSceneIdx) },
                         colors = ButtonDefaults.buttonColors(containerColor = BrightGold, contentColor = TempleMaroonDark),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("drushya_viewer_play_button")
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text("వినండి")
                     }
                     OutlinedButton(
-                        onClick = { viewModel.ttsEngine.speakSingleMantra(scene.narrationTelugu) },
+                        onClick = { viewModel.playDrushyaKatha(story, 0) },
                         border = BorderStroke(1.dp, SoftIvory.copy(alpha = 0.6f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory)
                     ) {
-                        Icon(Icons.Default.Replay, contentDescription = "మళ్ళీ ప్లే చేయి")
+                        Icon(Icons.Default.Replay, contentDescription = "మొదటి నుండి వినండి")
                     }
                     OutlinedButton(
                         onClick = { if (currentSceneIdx < story.scenes.lastIndex) currentSceneIdx++ },
@@ -659,6 +917,47 @@ fun AnimatedStoryModeScreen(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = BrightGold)
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "తదుపరి దృశ్యం")
+                    }
+                }
+
+                // Next / Previous Story & Full Story Navigation
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { if (selectedStoryIdx > 0) selectedStoryIdx-- },
+                        enabled = selectedStoryIdx > 0,
+                        border = BorderStroke(1.dp, SoftIvory.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("మునుపటి కథ", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    story.relatedStoryId?.let { relId ->
+                        OutlinedButton(
+                            onClick = { viewModel.navigateTo(AppRoute.StoryDetail(relId)) },
+                            border = BorderStroke(1.dp, BrightGold),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = BrightGold)
+                        ) {
+                            Icon(Icons.Default.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("పూర్తి కథ", maxLines = 1)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { if (selectedStoryIdx < stories.lastIndex) selectedStoryIdx++ },
+                        enabled = selectedStoryIdx < stories.lastIndex,
+                        border = BorderStroke(1.dp, SoftIvory.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("తదుపరి కథ", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Default.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -671,54 +970,136 @@ fun WallpapersScreen(
     viewModel: DivyaKathaluViewModel,
     onBack: () -> Unit
 ) {
-    var previewWallpaper by remember { mutableStateOf<WallpaperItem?>(null) }
-    BackHandler {
-        if (previewWallpaper != null) previewWallpaper = null else onBack()
-    }
-
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
-    val categories = remember { listOf("అన్నీ", "శ్రీరాముడు", "శ్రీకృష్ణుడు", "హనుమాన్", "పరమశివుడు", "వినాయకుడు", "దుర్గామాత", "వేంకటేశ్వర") }
-    var selectedCat by remember { mutableStateOf("అన్నీ") }
+    val downloadedWallpapers by viewModel.downloadedWallpapers.collectAsStateWithLifecycle()
 
-    val list = remember(selectedCat) {
-        if (selectedCat == "అన్నీ") viewModel.repository.wallpapers
-        else viewModel.repository.wallpapers.filter { it.categoryTelugu == selectedCat }
+    val downloadedIds = remember(downloadedWallpapers) { downloadedWallpapers.map { it.wallpaperId }.toSet() }
+    val favoriteIds = remember(favorites) { favorites.map { it.itemId }.toSet() }
+
+    var previewStartIdx by remember { mutableStateOf<Int?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showOfflineOnly by rememberSaveable { mutableStateOf(false) }
+    var selectedCat by rememberSaveable { mutableStateOf("అన్నీ") }
+    var isDownloading by remember { mutableStateOf(false) }
+    var downloadFeedback by remember { mutableStateOf<String?>(null) }
+
+    BackHandler {
+        if (previewStartIdx != null) previewStartIdx = null else onBack()
     }
 
-    fun saveWallpaperToGallery(item: WallpaperItem) {
-        try {
-            val bitmap = BitmapFactory.decodeResource(context.resources, item.imageRes)
-            val filename = "DivyaKathalu_${item.id}_${System.currentTimeMillis()}.jpg"
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/DivyaKathalu")
-                }
-            }
-            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            if (uri != null) {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
-                }
+    val categories = remember {
+        listOf(
+            "అన్నీ",
+            "హనుమాన్",
+            "పరమశివుడు",
+            "శ్రీకృష్ణుడు",
+            "శ్రీరాముడు",
+            "వినాయకుడు",
+            "దుర్గామాత",
+            "లక్ష్మీదేవి",
+            "సరస్వతీదేవి",
+            "వేంకటేశ్వర",
+            "పుణ్యక్షేత్రాలు"
+        )
+    }
+
+    val list = remember(selectedCat, searchQuery, showOfflineOnly, downloadedIds) {
+        val q = searchQuery.trim().lowercase()
+        viewModel.repository.wallpapers.filter { wp ->
+            val catOk = selectedCat == "అన్నీ" || wp.categoryTelugu == selectedCat
+            val offlineOk = !showOfflineOnly || wp.id in downloadedIds
+            val queryOk = q.isEmpty() ||
+                wp.titleTelugu.lowercase().contains(q) ||
+                wp.categoryTelugu.lowercase().contains(q) ||
+                wp.blessingQuoteTelugu.lowercase().contains(q) ||
+                wp.searchKeywords.any { it.lowercase().contains(q) }
+            catOk && offlineOk && queryOk
+        }
+    }
+
+    fun triggerDownload(item: WallpaperItem) {
+        if (isDownloading) return
+        isDownloading = true
+        downloadFeedback = "HD వాల్‌పేపర్ గ్యాలరీలో సేవ్ అవుతోంది..."
+        scope.launch {
+            val result = saveDrawableToDeviceGallery(
+                context = context,
+                drawableRes = item.imageRes,
+                filePrefix = item.deityKey.ifBlank { item.id }
+            )
+            isDownloading = false
+            result.onSuccess { uriStr ->
+                viewModel.recordDownloadedWallpaper(
+                    wallpaperId = item.id,
+                    titleTelugu = item.titleTelugu,
+                    deityKey = item.deityKey,
+                    imageRes = item.imageRes,
+                    savedUri = uriStr
+                )
+                downloadFeedback = "వాల్‌పేపర్ గ్యాలరీలో సేవ్ అయింది! (Pictures/DivyaKathalu)"
                 Toast.makeText(context, "వాల్‌పేపర్ గ్యాలరీలో సేవ్ చేయబడింది!", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                downloadFeedback = err.message ?: "సేవ్ చేయడంలో లోపం జరిగింది."
+                Toast.makeText(context, "సేవ్ చేయడంలో లోపం జరిగింది.", Toast.LENGTH_SHORT).show()
             }
-        } catch (_: Exception) {
-            Toast.makeText(context, "సేవ్ చేయడంలో లోపం జరిగింది.", Toast.LENGTH_SHORT).show()
         }
     }
 
     Box(modifier = Modifier.fillMaxSize().testTag("wallpapers_screen")) {
         Column(modifier = Modifier.fillMaxSize()) {
             DevotionalTopBar(
-                titleTelugu = "భక్తి వాల్‌పేపర్లు",
-                subtitleTelugu = "దివ్య ఆధ్యాత్మిక చిత్రాలు",
+                titleTelugu = "HD భక్తి వాల్‌పేపర్లు",
+                subtitleTelugu = "${viewModel.repository.wallpapers.size} దివ్య HD చిత్రాలు • ఆఫ్‌లైన్ సేవ్",
                 onBack = onBack
             )
 
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("దేవత లేదా వాల్‌పేపర్ వెతకండి...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "తొలగించు")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("wallpapers_search_input")
+            )
+
+            // All / Downloaded Offline toggle row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = !showOfflineOnly,
+                    onClick = { showOfflineOnly = false },
+                    label = { Text("అన్నీ (${viewModel.repository.wallpapers.size})") },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeepMaroon, selectedLabelColor = BrightGold),
+                    modifier = Modifier.testTag("wallpapers_tab_all")
+                )
+                FilterChip(
+                    selected = showOfflineOnly,
+                    onClick = { showOfflineOnly = true },
+                    label = { Text("డౌన్‌లోడ్ చేసినవి (${downloadedIds.size})") },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeepMaroon, selectedLabelColor = BrightGold),
+                    modifier = Modifier.testTag("wallpapers_tab_offline")
+                )
+            }
+
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(categories) { cat ->
@@ -731,57 +1112,115 @@ fun WallpapersScreen(
                 }
             }
 
+            downloadFeedback?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = SaffronOrange.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, SaffronOrange),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = DeepMaroon, modifier = Modifier.padding(10.dp))
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 105.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(list, key = { it.id }) { wp ->
-                    val isFav = favorites.any { it.itemId == wp.id }
-                    TempleCard(
-                        onClick = { previewWallpaper = wp },
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Box {
-                            Image(
-                                painter = painterResource(wp.imageRes),
-                                contentDescription = wp.titleTelugu,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(190.dp)
-                            )
-                            if (wp.isDailyFeatured) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = DeepMaroon,
-                                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                if (list.isEmpty()) {
+                    item {
+                        TempleCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (showOfflineOnly) "ఇంకా ఏ వాల్‌పేపర్ డౌన్‌లోడ్ చేయలేదు." else "ఈ విభాగంలో వాల్‌పేపర్లు లేవు.",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        showOfflineOnly = false
+                                        selectedCat = "అన్నీ"
+                                        searchQuery = ""
+                                    }
                                 ) {
-                                    Text("నేటి విశేష వాల్‌పేపర్", style = MaterialTheme.typography.labelSmall, color = BrightGold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                    Text("అన్ని వాల్‌పేపర్లు చూపించు")
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    }
+                } else {
+                    itemsIndexed(list, key = { _, wp -> wp.id }) { idx, wp ->
+                        val isFav = wp.id in favoriteIds
+                        val isSaved = wp.id in downloadedIds
+                        TempleCard(
+                            onClick = { previewStartIdx = idx },
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.testTag("wallpaper_card_${wp.id}")
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(wp.titleTelugu, style = MaterialTheme.typography.titleMedium)
-                                Text(wp.blessingQuoteTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Box {
+                                Image(
+                                    painter = painterResource(wp.imageRes),
+                                    contentDescription = wp.titleTelugu,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(196.dp)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    if (wp.isDailyFeatured) {
+                                        Surface(shape = RoundedCornerShape(10.dp), color = DeepMaroon) {
+                                            Text("నేటి విశేష వాల్‌పేపర్", style = MaterialTheme.typography.labelSmall, color = BrightGold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                        }
+                                    } else {
+                                        Spacer(Modifier.width(1.dp))
+                                    }
+                                    Surface(shape = RoundedCornerShape(10.dp), color = TempleMaroonDark.copy(alpha = 0.85f)) {
+                                        Text(
+                                            text = if (isSaved) "ఆఫ్‌లైన్ ✓" else wp.resolutionLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BrightGold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                             }
-                            IconButton(
-                                onClick = { viewModel.toggleFavorite(wp.id, "wallpaper", wp.titleTelugu, wp.categoryTelugu) },
-                                modifier = Modifier.size(44.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "ఇష్టమైనది", tint = SaffronOrange)
-                            }
-                            IconButton(
-                                onClick = { saveWallpaperToGallery(wp) },
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = "సేవ్ చేయి", tint = DeepMaroon)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(wp.titleTelugu, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(wp.blessingQuoteTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.toggleFavorite(wp.id, "wallpaper", wp.titleTelugu, wp.categoryTelugu) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "ఇష్టమైనది", tint = SaffronOrange)
+                                }
+                                IconButton(
+                                    onClick = { triggerDownload(wp) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSaved) Icons.Default.CheckCircle else Icons.Default.Download,
+                                        contentDescription = "సేవ్ చేయి",
+                                        tint = DeepMaroon
+                                    )
+                                }
                             }
                         }
                     }
@@ -789,61 +1228,116 @@ fun WallpapersScreen(
             }
         }
 
-        // Full-Screen Preview Overlay
-        previewWallpaper?.let { wp ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-            ) {
-                Image(
-                    painter = painterResource(wp.imageRes),
-                    contentDescription = wp.titleTelugu,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+        // Full-Screen Swipeable Preview Overlay
+        previewStartIdx?.let { start ->
+            if (list.isNotEmpty()) {
+                val pagerState = rememberPagerState(
+                    initialPage = start.coerceIn(0, list.lastIndex),
+                    pageCount = { list.size }
                 )
+                val wp = list[pagerState.currentPage]
+                val isFav = wp.id in favoriteIds
+                val isSaved = wp.id in downloadedIds
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-                )
-                IconButton(
-                    onClick = { previewWallpaper = null },
-                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(48.dp)
+                        .background(Color.Black)
+                        .testTag("wallpaper_fullscreen_preview")
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "మూసివేయి", tint = Color.White)
-                }
-                Column(
-                    modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(wp.titleTelugu, style = MaterialTheme.typography.headlineSmall, color = BrightGold)
-                    Text(wp.blessingQuoteTelugu, style = MaterialTheme.typography.bodyMedium, color = SoftIvory)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { saveWallpaperToGallery(wp) },
-                            colors = ButtonDefaults.buttonColors(containerColor = BrightGold, contentColor = TempleMaroonDark),
-                            modifier = Modifier.weight(1f)
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize()
+                    ) { page ->
+                        val item = list[page]
+                        Image(
+                            painter = painterResource(item.imageRes),
+                            contentDescription = item.titleTelugu,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.88f))))
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = TempleMaroonDark.copy(alpha = 0.85f)
                         ) {
-                            Icon(Icons.Default.Download, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("గ్యాలరీలో సేవ్")
+                            Text(
+                                text = "${wp.categoryTelugu} • ${pagerState.currentPage + 1}/${list.size} • ${wp.resolutionLabel}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = BrightGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
                         }
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "దివ్య కథలు వాల్‌పేపర్ — ${wp.titleTelugu}\n${wp.blessingQuoteTelugu}")
-                                }
-                                context.startActivity(Intent.createChooser(intent, "పంచండి"))
-                            },
-                            border = BorderStroke(1.dp, SoftIvory),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory),
-                            modifier = Modifier.weight(1f)
+                        IconButton(
+                            onClick = { previewStartIdx = null },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(Color.Black.copy(alpha = 0.45f), CircleShape)
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("పంచండి")
+                            Icon(Icons.Default.Close, contentDescription = "మూసివేయి", tint = Color.White)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(wp.titleTelugu, style = MaterialTheme.typography.headlineSmall, color = BrightGold, fontWeight = FontWeight.Bold)
+                        Text(wp.blessingQuoteTelugu, style = MaterialTheme.typography.bodyMedium, color = SoftIvory)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                onClick = { triggerDownload(wp) },
+                                colors = ButtonDefaults.buttonColors(containerColor = BrightGold, contentColor = TempleMaroonDark),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (isDownloading) {
+                                    CircularProgressIndicator(color = TempleMaroonDark, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                } else {
+                                    Icon(if (isSaved) Icons.Default.CheckCircle else Icons.Default.Download, contentDescription = null)
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isSaved) "మళ్ళీ సేవ్" else "గ్యాలరీలో సేవ్")
+                            }
+                            IconButton(
+                                onClick = { viewModel.toggleFavorite(wp.id, "wallpaper", wp.titleTelugu, wp.categoryTelugu) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .background(Color.White.copy(alpha = 0.16f), CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = "ఇష్టమైనది",
+                                    tint = if (isFav) SaffronGlow else SoftIvory
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "దివ్య కథలు వాల్‌పేపర్ — ${wp.titleTelugu}\n${wp.blessingQuoteTelugu}")
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, "పంచండి"))
+                                },
+                                border = BorderStroke(1.dp, SoftIvory),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory)
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = null)
+                                Spacer(Modifier.width(4.dp))
+                                Text("పంచండి")
+                            }
                         }
                     }
                 }

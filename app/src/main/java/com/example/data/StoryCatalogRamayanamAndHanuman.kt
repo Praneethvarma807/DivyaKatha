@@ -223,8 +223,10 @@ object StoryCatalogRamayanamAndHanuman {
         subtitleTelugu = "5 భాగాలు • 48 దివ్య అధ్యాయాలు",
         introTelugu = "బుద్ధిర్బలం యశో ధైర్యం నిర్భయత్వం అరోగతా — శ్రీ ఆంజనేయ స్వామి జన్మ వృత్తాంతం నుండి బాల్యలీలలు, సూర్యుని వద్ద విద్యాభ్యాసం, శ్రీరామ దర్శనం, లంకా దహనం మరియు సంజీవని పర్వత ఆనయనం వరకు 5 భాగాలలో 48 సంపూర్ణ తెలుగు అధ్యాయాలు.",
         searchKeywords = listOf("hanuman", "anjaneyudu", "charitra", "sanjeevani", "lanka", "హనుమాన్", "ఆంజనేయుడు", "చరిత్ర"),
-        imageRes = R.drawable.img_ramayanam_hero_1795150308731,
+        imageRes = R.drawable.img_deity_hanuman_1795255342124,
         isKidsFriendly = true,
+        deityKey = "hanuman",
+        deityDisplayTelugu = "శ్రీ ఆంజనేయ స్వామి",
         chapters = listOf(
             StoryChapter(
                 id = "han_part_1",

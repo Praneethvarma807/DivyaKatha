@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -84,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -665,9 +667,62 @@ fun SettingsAndOfflineScreen(
     val downloads by viewModel.downloadedStories.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
     val mantraSessions by viewModel.mantraSessions.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val isTelugu = selectedLanguage == AppLanguage.TELUGU
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Settings & Language, 1 = Offline, 2 = Bookmarks
     var editableName by remember(settings.displayName) { mutableStateOf(settings.displayName) }
+    var showLogoutConfirmDialog by remember { mutableStateOf(false) }
+
+    if (showLogoutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirmDialog = false },
+            title = {
+                Text(
+                    text = if (isTelugu) "లాగ్అవుట్ నిర్ధారణ" else "Confirm Logout",
+                    fontWeight = FontWeight.Bold,
+                    color = DeepMaroon
+                )
+            },
+            text = {
+                Text(
+                    text = if (isTelugu) {
+                        "మీరు నిజంగా లాగ్అవుట్ అవ్వాలనుకుంటున్నారా? తదుపరిసారి యాప్ తెరిచినప్పుడు మళ్ళీ లాగిన్ చేయాలి."
+                    } else {
+                        "Are you sure you want to log out? You will need to log in again next time you open the app."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutConfirmDialog = false
+                        viewModel.logoutUser(context)
+                        Toast.makeText(
+                            context,
+                            if (isTelugu) "విజయవంతంగా లాగ్అవుట్ అయ్యారు." else "Logged out successfully.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFC62828),
+                        contentColor = SoftIvory
+                    ),
+                    modifier = Modifier.testTag("settings_confirm_logout_button")
+                ) {
+                    Text(if (isTelugu) "లాగ్అవుట్" else "Log Out")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showLogoutConfirmDialog = false },
+                    modifier = Modifier.testTag("settings_cancel_logout_button")
+                ) {
+                    Text(if (isTelugu) "రద్దు" else "Cancel")
+                }
+            }
+        )
+    }
 
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -738,21 +793,89 @@ fun SettingsAndOfflineScreen(
         ) {
             when (selectedTab) {
                 0 -> {
-                    // Local Storage / No Login Required Notice
+                    // Devotional Account & Authentication Card (Login / Register / Profile / Logout)
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = devotional.cardHighlight,
-                            border = BorderStroke(1.dp, devotional.goldBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Default.CloudOff, contentDescription = null, tint = DeepMaroon)
-                                Text(
-                                    text = strings.localStorageNotice,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TempleMaroonDark
-                                )
+                        TempleCard(modifier = Modifier.fillMaxWidth().testTag("settings_account_card")) {
+                            val user = currentUser
+                            if (user != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = DeepMaroon,
+                                        border = BorderStroke(1.5.dp, BrightGold),
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = user.fullName.take(1).uppercase(),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = BrightGold,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(user.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = user.email.ifBlank { user.mobileNumber },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = { viewModel.navigateProtected(AppRoute.Profile) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(if (isTelugu) "నా ఖాతా" else "My Account")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showLogoutConfirmDialog = true },
+                                        modifier = Modifier.weight(1f).testTag("settings_logout_button")
+                                    ) {
+                                        Text(if (isTelugu) "లాగ్అవుట్" else "Log Out")
+                                    }
+                                }
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = DeepMaroon)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isTelugu) "దివ్య కథలు ఖాతా" else "Divya Kathalu Account",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (isTelugu) "లాగిన్ చేసి మీ వ్యక్తిగత భక్తి ప్రొఫైల్ మరియు సాధన వివరాలను సురక్షితంగా ఉంచుకోండి."
+                                            else "Sign in to access your personal devotional profile and progress.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = { viewModel.navigateTo(AppRoute.Login()) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
+                                        modifier = Modifier.weight(1f).testTag("settings_login_button")
+                                    ) {
+                                        Text(if (isTelugu) "లాగిన్" else "Log In")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.navigateTo(AppRoute.Register) },
+                                        modifier = Modifier.weight(1f).testTag("settings_register_button")
+                                    ) {
+                                        Text(if (isTelugu) "నమోదు" else "Register")
+                                    }
+                                }
                             }
                         }
                     }
@@ -817,10 +940,18 @@ fun SettingsAndOfflineScreen(
                     // Dedicated Story Narration Language Selector (Independent from App UI Language)
                     item {
                         TempleCard(modifier = Modifier.testTag("narration_language_card")) {
-                            Text("కథా శ్రవణ భాష (Story Narration Language)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isTelugu) "కథా శ్రవణ భాష" else "Story Narration Language",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "యాప్ UI భాష మార్చినా ప్రస్తుతం ప్లే అవుతున్న కథా ఆడియో ఆగిపోదు. తదుపరి కథా శ్రవణానికి భాషను ఇక్కడ ఎంచుకోండి.",
+                                text = if (isTelugu) {
+                                    "యాప్ UI భాష మార్చినా ప్రస్తుతం ప్లే అవుతున్న కథా ఆడియో ఆగిపోదు. తదుపరి కథా శ్రవణానికి భాషను ఇక్కడ ఎంచుకోండి."
+                                } else {
+                                    "Changing the app UI language does not interrupt active story narration. Choose your preferred narration language below."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -851,9 +982,17 @@ fun SettingsAndOfflineScreen(
                         val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
                         val voices = listOf("default" to "Default", "female" to "Female", "male" to "Male")
                         TempleCard(modifier = Modifier.testTag("audio_preferences_card")) {
-                            Text("ఆడియో ప్రాధాన్యతలు (Audio Preferences)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isTelugu) "ఆడియో ప్రాధాన్యతలు" else "Audio Preferences",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                             Spacer(Modifier.height(8.dp))
-                            Text("కథా శ్రవణ వేగం (Narration Speed)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = if (isTelugu) "కథా శ్రవణ వేగం" else "Narration Speed",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Spacer(Modifier.height(4.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(speeds) { sp ->
@@ -869,7 +1008,11 @@ fun SettingsAndOfflineScreen(
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text("వాయిస్ శైలి (Voice Style)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = if (isTelugu) "వాయిస్ శైలి" else "Voice Style",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Spacer(Modifier.height(4.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 voices.forEach { (key, label) ->
@@ -1001,7 +1144,11 @@ fun SettingsAndOfflineScreen(
                     // History Management
                     item {
                         TempleCard(modifier = Modifier.testTag("history_management_card")) {
-                            Text("చరిత్ర నిర్వహణ (History Management)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isTelugu) "చరిత్ర నిర్వహణ" else "History Management",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                             Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1010,20 +1157,36 @@ fun SettingsAndOfflineScreen(
                                 OutlinedButton(
                                     onClick = {
                                         viewModel.clearSearchHistory()
-                                        Toast.makeText(context, "శోధన చరిత్ర తొలగించబడింది.", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            if (isTelugu) "శోధన చరిత్ర తొలగించబడింది." else "Search history cleared.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("శోధన చరిత్ర క్లియర్", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = if (isTelugu) "శోధన చరిత్ర క్లియర్" else "Clear Search",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                                 OutlinedButton(
                                     onClick = {
                                         viewModel.clearListeningAndReadingHistory()
-                                        Toast.makeText(context, "పఠన & శ్రవణ చరిత్ర క్లియర్ చేయబడింది.", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            if (isTelugu) "పఠన & శ్రవణ చరిత్ర క్లియర్ చేయబడింది." else "Reading & listening history cleared.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("పఠన చరిత్ర క్లియర్", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = if (isTelugu) "పఠన చరిత్ర క్లియర్" else "Clear Reading",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -1032,10 +1195,18 @@ fun SettingsAndOfflineScreen(
                     // About Divya Kathalu
                     item {
                         TempleCard(modifier = Modifier.testTag("about_app_card")) {
-                            Text("దివ్య కథలు గురించి (About)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isTelugu) "దివ్య కథలు గురించి" else "About Divya Kathalu",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "దివ్య కథలు – తెలుగు భక్తి కథలు (v1.0)\nరామాయణం, భాగవతం, మహాభారతం, హనుమాన్ చరిత్ర, భక్తి గీతాలు, జపమాల, తెలుగు పంచాంగం, పుణ్యక్షేత్ర దర్శిని, ప్రార్థన డైరీ మరియు వ్రతాల ట్రాకర్ — పూర్తిగా లోకల్ రూమ్ స్టోరేజ్‌తో, లాగిన్ అవసరం లేకుండా.",
+                                text = if (isTelugu) {
+                                    "దివ్య కథలు – భక్తి కథలు (v1.0)\nరామాయణం, భాగవతం, మహాభారతం, హనుమాన్ చరిత్ర, భక్తి గీతాలు, జపమాల, తెలుగు పంచాంగం, పుణ్యక్షేత్ర దర్శిని, ప్రార్థన డైరీ మరియు వ్రతాల ట్రాకర్."
+                                } else {
+                                    "Divya Kathalu (v1.0)\nExplore Ramayanam, Bhagavatam, Mahabharatam, Hanuman Charitra, Bhakthi & Sadhanai guides, devotional songs, Japamala, Telugu Panchangam, Sacred Temples, Prayer Journal, and Vratham Tracker."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

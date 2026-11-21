@@ -21,9 +21,13 @@ import androidx.room.RoomDatabase
         CachedTemplePhotoEntity::class,
         ImportedTempleEntity::class,
         PrayerJournalEntryEntity::class,
-        VrathamRecordEntity::class
+        VrathamRecordEntity::class,
+        DownloadedWallpaperEntity::class,
+        RecentlyPlayedEntity::class,
+        UserAccountEntity::class,
+        UserSessionEntity::class
     ],
-    version = 4,
+    version = 7,
     exportSchema = false
 )
 abstract class DivyaKathaluDatabase : RoomDatabase() {

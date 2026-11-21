@@ -27,13 +27,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Architecture
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,6 +91,7 @@ fun TempleDetailScreen(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
 
     val temple = remember(templeId) { viewModel.repository.getTempleById(templeId) }
+    val record = remember(templeId) { viewModel.repository.getTempleRecordById(templeId) }
 
     if (temple == null) {
         Column(
@@ -148,18 +154,34 @@ fun TempleDetailScreen(
     val isFavorite = favorites.any { it.itemId == temple.id }
 
     val relatedStories = remember(temple.id) {
-        val tokens = (temple.searchKeywords + temple.deityTelugu.split(" ", ",", "•"))
-            .map { it.trim().lowercase() }
-            .filter { it.length >= 3 }
-        viewModel.repository.stories.filter { story ->
-            val haystack = buildString {
-                append(story.titleTelugu.lowercase()).append(' ')
-                append(story.titleEnglish.lowercase()).append(' ')
-                append(story.deityKey.lowercase()).append(' ')
-                append(story.searchKeywords.joinToString(" ").lowercase())
-            }
-            tokens.any { token -> haystack.contains(token) }
-        }.take(4)
+        val explicit = temple.relatedStoryIds.mapNotNull { viewModel.repository.getStoryById(it) }
+        if (explicit.isNotEmpty()) {
+            explicit.take(4)
+        } else {
+            val tokens = (temple.searchKeywords + temple.deityTelugu.split(" ", ",", "•"))
+                .map { it.trim().lowercase() }
+                .filter { it.length >= 3 }
+            viewModel.repository.stories.filter { story ->
+                val haystack = buildString {
+                    append(story.titleTelugu.lowercase()).append(' ')
+                    append(story.titleEnglish.lowercase()).append(' ')
+                    append(story.deityKey.lowercase()).append(' ')
+                    append(story.searchKeywords.joinToString(" ").lowercase())
+                }
+                tokens.any { token -> haystack.contains(token) }
+            }.take(4)
+        }
+    }
+
+    val relatedSongs = remember(temple.id) {
+        val explicit = temple.relatedSongIds.mapNotNull { viewModel.repository.getSongById(it) }
+        if (explicit.isNotEmpty()) {
+            explicit.take(4)
+        } else {
+            viewModel.repository.songs.filter { song ->
+                temple.deityKey.isNotBlank() && song.deityKey.equals(temple.deityKey, ignoreCase = true)
+            }.take(4)
+        }
     }
 
     Column(
@@ -304,11 +326,8 @@ fun TempleDetailScreen(
                 ) {
                     Button(
                         onClick = {
-                            val narration = "${temple.nameTelugu}. మూలవిరాట్ ${temple.deityTelugu}. ${temple.historyTelugu}"
-                            viewModel.storyNarrationService.speakSingleMantra(
-                                mantraText = narration,
-                                language = AppLanguage.TELUGU
-                            )
+                            viewModel.playTempleHistoryAudio(temple)
+                            viewModel.openFullScreenStoryPlayer(true)
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = DeepMaroon,
@@ -358,20 +377,109 @@ fun TempleDetailScreen(
                 }
             }
 
-            // Temple History Card
+            // Religious Significance Card
+            if (temple.religiousSignificanceTelugu.isNotBlank()) {
+                item {
+                    TempleCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.SelfImprovement, contentDescription = null, tint = SaffronOrange, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = "ఆధ్యాత్మిక ప్రాముఖ్యత",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = temple.religiousSignificanceTelugu,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+            }
+
+            // Temple History Card (separating Historical Evidence & Sthala Puranam when TempleRecord is present)
             item {
                 TempleCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "క్షేత్ర పురాణం & చరిత్ర",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.HistoryEdu, contentDescription = null, tint = SaffronOrange, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = "క్షేత్ర చరిత్ర & స్థల పురాణం",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = temple.historyTelugu,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    if (record != null) {
+                        Text(
+                            text = "చారిత్రక ఆధారాలు (Historical Evidence)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DeepMaroon,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = record.history.historicalEvidenceTelugu.ifBlank { record.history.historicalEvidenceEnglish },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "స్థల పురాణం & సంప్రదాయం (Sthala Puranam)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SaffronOrange,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = record.history.sthalaPuranamTelugu.ifBlank { record.history.sthalaPuranamEnglish },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    } else {
+                        Text(
+                            text = temple.historyTelugu,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+            }
+
+            // Architecture & Unique Features Card
+            if (record != null || temple.architectureSummaryTelugu.isNotBlank()) {
+                item {
+                    TempleCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Architecture, contentDescription = null, tint = SaffronOrange, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = "శిల్పకళ & ఆలయ నిర్మాణం",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        if (record != null) {
+                            Text("శైలి: ${record.architecture.style}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(4.dp))
+                            Text("గోపురం: ${record.architecture.gopuramDetails}", style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text("మండపాలు: ${record.architecture.mandapams}", style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text("ప్రత్యేకతలు: ${record.architecture.uniqueFeatures}", style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            Text(temple.architectureSummaryTelugu, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
 
@@ -425,6 +533,43 @@ fun TempleDetailScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+
+                    if (temple.sevaDetailsTelugu.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "ప్రముఖ సేవలు",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = temple.sevaDetailsTelugu,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    val officialUrl = temple.officialWebsite.ifBlank { record?.visitorInfo?.officialWebsite.orEmpty() }
+                    if (officialUrl.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(officialUrl)))
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "వెబ్‌సైట్ తెరవలేకపోయాము.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            border = BorderStroke(1.dp, DeepMaroon),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("temple_official_website_button")
+                        ) {
+                            Icon(Icons.Default.Public, contentDescription = null, tint = DeepMaroon, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("అధికారిక ఆలయ వెబ్‌సైట్", color = DeepMaroon)
                         }
                     }
                 }
@@ -506,6 +651,52 @@ fun TempleDetailScreen(
                                 )
                                 Text(
                                     text = story.subtitleTelugu,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Related Devotional Songs
+            if (relatedSongs.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "సంబంధిత భక్తి గీతాలు",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                items(relatedSongs, key = { "rel_song_${it.id}" }) { song ->
+                    TempleCard(
+                        onClick = {
+                            viewModel.playDevotionalSong(song)
+                            viewModel.openFullScreenMusicPlayer(true)
+                        },
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = DeepMaroon,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = song.titleTelugu,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = song.artistOrComposerTelugu,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

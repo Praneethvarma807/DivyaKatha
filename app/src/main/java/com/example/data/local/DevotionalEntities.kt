@@ -101,8 +101,8 @@ data class SearchHistoryEntity(
 @Entity(tableName = "user_settings")
 data class UserSettingsEntity(
     @PrimaryKey val id: Int = 1,
-    val displayName: String = "భక్తుడు",
-    val selectedLanguageCode: String = "te",
+    val displayName: String = "Devotee",
+    val selectedLanguageCode: String = "en",
     val narrationLanguageCode: String = "te",
     val customMantraText: String = "",
     val fontSizeScale: Float = 1.0f,
@@ -120,7 +120,8 @@ data class UserSettingsEntity(
     val kidsParentPin: String = "1080",
     val readingStreakDays: Int = 1,
     val chantingStreakDays: Int = 1,
-    val lastActiveDateKey: String = ""
+    val lastActiveDateKey: String = "",
+    val preferredDeityKey: String = "all"
 )
 
 @Entity(tableName = "recently_viewed_temples")
@@ -177,3 +178,60 @@ data class VrathamRecordEntity(
     val lastCompletedDateKey: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "downloaded_wallpapers")
+data class DownloadedWallpaperEntity(
+    @PrimaryKey val wallpaperId: String,
+    val titleTelugu: String,
+    val deityKey: String,
+    val categoryTelugu: String,
+    val savedUri: String,
+    val imageRes: Int,
+    val downloadedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "recently_played")
+data class RecentlyPlayedEntity(
+    @PrimaryKey val contentId: String,
+    val contentType: String, // "story", "drushya_katha", "bhakti_seva", "song", "temple"
+    val titleTelugu: String,
+    val subtitleTelugu: String,
+    val deityKey: String = "",
+    val parentStoryId: String? = null,
+    val playedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "user_accounts")
+data class UserAccountEntity(
+    @PrimaryKey val userId: String,
+    val fullName: String,
+    val email: String,
+    val emailNormalized: String,
+    val mobileNumber: String,
+    val mobileNormalized: String,
+    val passwordHash: String,
+    val passwordSalt: String,
+    val authProvider: String = "local", // "local" or "google"
+    val firebaseUid: String? = null,
+    val acceptedTerms: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "user_sessions")
+data class UserSessionEntity(
+    @PrimaryKey val id: Int = 1,
+    val userId: String,
+    val accessToken: String,
+    val refreshToken: String = "",
+    val rememberMe: Boolean = true,
+    val authProvider: String = "local",
+    val fullName: String,
+    val email: String,
+    val mobileNumber: String,
+    val issuedAt: Long = System.currentTimeMillis(),
+    val expiresAt: Long = System.currentTimeMillis() + 60L * 60 * 1000,
+    val refreshExpiresAt: Long = System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000
+)
+
+

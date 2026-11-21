@@ -11,7 +11,7 @@ object StoryCatalogBhagavatamAndClassics {
     val categories: List<StoryCategory> = listOf(
         StoryCategory("cat_ramayanam", "రామాయణం", "7 కాండలు", listOf("ramayanam", "rama", "sita"), R.drawable.img_ramayanam_hero_1795150308731),
         StoryCategory("cat_bhagavatam", "భాగవతం", "12 స్కంధాలు", listOf("bhagavatam", "krishna", "vishnu"), R.drawable.img_krishna_bhagavatam_1795150293541),
-        StoryCategory("cat_hanuman", "హనుమాన్ చరిత్ర", "5 భాగాలు • 48 కథలు", listOf("hanuman", "chalisa", "anjaneyudu"), R.drawable.img_ramayanam_hero_1795150308731),
+        StoryCategory("cat_hanuman", "హనుమాన్ చరిత్ర", "5 భాగాలు • 48 కథలు", listOf("hanuman", "chalisa", "anjaneyudu"), R.drawable.img_deity_hanuman_1795255342124, "Hanuman Charitra", "hanuman"),
         StoryCategory("cat_mahabharatam", "మహాభారతం", "ధర్మ యుద్ధం", listOf("mahabharatam", "pandavas", "arjuna"), R.drawable.img_ramayanam_hero_1795150308731),
         StoryCategory("cat_gita", "భగవద్గీత", "కృష్ణ బోధనలు", listOf("bhagavad gita", "gita", "krishna"), R.drawable.img_krishna_bhagavatam_1795150293541),
         StoryCategory("cat_shiva", "శివ పురాణం", "మహాదేవ గాథలు", listOf("shiva", "puranam", "mahadeva"), R.drawable.img_shiva_temple_1795150293825),
@@ -253,8 +253,10 @@ object StoryCatalogBhagavatamAndClassics {
             subtitleTelugu = "గోస్వామి తులసీదాస్ దివ్య స్తోత్రం",
             introTelugu = "ప్రతిరోజూ పఠించడం వల్ల భయం, ఆందోళన తొలగి సకల కార్యసిద్ధిని ప్రసాదించే శ్రీ హనుమాన్ చాలీసా — తెలుగు లిపి, భావం మరియు ఆడియో పఠనంతో.",
             searchKeywords = listOf("hanuman chalisa", "chalisa", "tulsidas", "హనుమాన్ చాలీసా", "చాలీసా"),
-            imageRes = R.drawable.img_splash_temple_1795150293439,
+            imageRes = R.drawable.img_deity_hanuman_1795255342124,
             isKidsFriendly = true,
+            deityKey = "hanuman",
+            deityDisplayTelugu = "శ్రీ ఆంజనేయ స్వామి",
             chapters = listOf(
                 StoryChapter(
                     id = "chalisa_ch1",
@@ -301,8 +303,10 @@ object StoryCatalogBhagavatamAndClassics {
             subtitleTelugu = "బుద్ధి, వివేకం మరియు భక్తి గాథలు",
             introTelugu = "విఘ్నేశ్వరుని జ్ఞాన ఫలం కథ, శమంతకమణి వృత్తాంతం మరియు కుమారస్వామి తారకాసుర సంహారం — పిల్లలకు మరియు పెద్దలకు స్ఫూర్తినిచ్చే పురాణ కథలు.",
             searchKeywords = listOf("ganesha", "vinayaka", "subrahmanya", "kartikeya", "గణేశ", "వినాయకుడు", "సుబ్రహ్మణ్య"),
-            imageRes = R.drawable.img_shiva_temple_1795150293825,
+            imageRes = R.drawable.img_deity_ganesha_1795255342132,
             isKidsFriendly = true,
+            deityKey = "ganesha",
+            deityDisplayTelugu = "శ్రీ మహాగణపతి",
             chapters = listOf(
                 StoryChapter(
                     id = "gan_ch1",
@@ -347,7 +351,9 @@ object StoryCatalogBhagavatamAndClassics {
             subtitleTelugu = "శక్తి, భక్తి మరియు శ్రద్ధా సబూరీ గాథలు",
             introTelugu = "మహిషాసుర మర్దిని దుర్గామాత, దశావతార విష్ణు పురాణ విశేషాలు మరియు షిర్డీ సాయిబాబా బోధించిన శ్రద్ధా సబూరీ లీలలు.",
             searchKeywords = listOf("devi", "durga", "vishnu", "sai baba", "shirdi", "prahlada", "దేవీ", "దుర్గ", "సాయిబాబా"),
-            imageRes = R.drawable.img_splash_temple_1795150293439,
+            imageRes = R.drawable.img_deity_durga_1795255341355,
+            deityKey = "durga",
+            deityDisplayTelugu = "శ్రీ దుర్గామాత",
             chapters = listOf(
                 StoryChapter(
                     id = "dvs_ch1",

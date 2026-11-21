@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -36,18 +37,22 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -112,6 +117,7 @@ fun HomeScreen(
     val audioProgress by viewModel.audioProgress.collectAsStateWithLifecycle()
     val panchangam by viewModel.panchangam.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
 
     val daily = remember { viewModel.repository.getTodayDevotional() }
     val greeting = remember(selectedLanguage) {
@@ -133,21 +139,41 @@ fun HomeScreen(
         }
     }
 
-    val quickModules = remember(strings) {
+    val isTelugu = selectedLanguage == AppLanguage.TELUGU
+    val quickModules = remember(strings, isTelugu) {
         listOf(
-            QuickModuleItem(strings.japamalaLabel, "108 Beads", Icons.Default.SelfImprovement, Color(0xFFD84315), AppRoute.Japamala, "quick_japamala"),
-            QuickModuleItem(strings.dailyPoojaLabel, "Aarti & Stotras", Icons.Default.LocalFireDepartment, Color(0xFF8E24AA), AppRoute.DailyPooja, "quick_daily_pooja"),
+            QuickModuleItem(strings.kidsModeLabel, if (isTelugu) "12 బాలల కథలు" else "12 Kids Stories", Icons.Default.ChildCare, Color(0xFF00838F), AppRoute.KidsMode, "quick_kids_mode"),
+            QuickModuleItem(strings.animatedStoriesLabel, if (isTelugu) "10 దృశ్య కథలు" else "10 Visual Stories", Icons.Default.Movie, Color(0xFFC62828), AppRoute.DrushyaKathaluList, "quick_animated_stories"),
+            QuickModuleItem(if (isTelugu) "భక్తి సేవలు" else "Bhakti Sevalu", if (isTelugu) "12 సేవా విధానాలు" else "12 Sacred Sevas", Icons.Default.VolunteerActivism, Color(0xFF6A1B9A), AppRoute.BhaktiSevaluList, "quick_bhakti_sevalu"),
+            QuickModuleItem(if (isTelugu) "దేవతా చిత్రాలు" else "Deity Gallery", if (isTelugu) "9 దేవతల గ్యాలరీ" else "9 Sacred Deities", Icons.Default.PhotoLibrary, Color(0xFFB71C1C), AppRoute.DeityGallery(), "quick_deity_gallery"),
+            QuickModuleItem(strings.templeExplorerLabel, if (isTelugu) "31 పుణ్యక్షేత్రాలు" else "31 Sacred Temples", Icons.Default.AccountBalance, Color(0xFF283593), AppRoute.TempleExplorer, "quick_temples"),
+            QuickModuleItem(strings.wallpapersLabel, if (isTelugu) "12 HD వాల్‌పేపర్లు" else "12 HD Wallpapers", Icons.Default.Wallpaper, Color(0xFF8E24AA), AppRoute.Wallpapers, "quick_wallpapers"),
+            QuickModuleItem(strings.navSongs, if (isTelugu) "18 భక్తి గీతాలు" else "18 Devotional Songs", Icons.Default.MusicNote, Color(0xFFEF6C00), AppRoute.Songs, "quick_songs"),
+            QuickModuleItem(strings.dailyPoojaLabel, if (isTelugu) "నిత్య పూజ & హారతి" else "Pooja & Aarti", Icons.Default.LocalFireDepartment, Color(0xFFD84315), AppRoute.DailyPooja, "quick_daily_pooja"),
+            QuickModuleItem(strings.japamalaLabel, if (isTelugu) "108 మంత్ర జపమాల" else "108 Mantra Counter", Icons.Default.SelfImprovement, Color(0xFFAD1457), AppRoute.Japamala, "quick_japamala"),
             QuickModuleItem(strings.panchangamLabel, strings.festivalCalendarLabel, Icons.Default.CalendarMonth, Color(0xFF00695C), AppRoute.Panchangam, "quick_panchangam"),
-            QuickModuleItem(strings.templeExplorerLabel, "Sacred Temples", Icons.Default.AccountBalance, Color(0xFF283593), AppRoute.TempleExplorer, "quick_temples"),
-            QuickModuleItem(strings.kidsModeLabel, "Kids & Stories", Icons.Default.ChildCare, Color(0xFF00838F), AppRoute.KidsMode, "quick_kids_mode"),
-            QuickModuleItem(strings.animatedStoriesLabel, "Visual Mode", Icons.Default.Movie, Color(0xFFC62828), AppRoute.AnimatedStories, "quick_animated_stories"),
-            QuickModuleItem(strings.navSongs, "Keerthanas", Icons.Default.MusicNote, Color(0xFFEF6C00), AppRoute.Songs, "quick_songs"),
-            QuickModuleItem(strings.wallpapersLabel, "Devotional Art", Icons.Default.Wallpaper, Color(0xFF6A1B9A), AppRoute.Wallpapers, "quick_wallpapers"),
-            QuickModuleItem(strings.quizzesLabel, "Daily Quiz", Icons.Default.Quiz, Color(0xFF2E7D32), AppRoute.Quizzes, "quick_quizzes"),
-            QuickModuleItem("ప్రార్థన డైరీ", "Prayer Journal", Icons.Default.EditNote, Color(0xFF5D4037), AppRoute.PrayerJournal, "quick_prayer_journal"),
-            QuickModuleItem("వ్రతాల ట్రాకర్", "Vratham Tracker", Icons.Default.EventAvailable, Color(0xFF00796B), AppRoute.VrathamTracker, "quick_vratham_tracker"),
-            QuickModuleItem(strings.aiAssistantLabel, "Bhakti Q&A", Icons.Default.AutoAwesome, Color(0xFFAD1457), AppRoute.AiAssistant, "quick_ai_assistant")
+            QuickModuleItem(strings.quizzesLabel, if (isTelugu) "భక్తి క్విజ్" else "Devotional Quiz", Icons.Default.Quiz, Color(0xFF2E7D32), AppRoute.Quizzes, "quick_quizzes"),
+            QuickModuleItem(if (isTelugu) "ప్రార్థన డైరీ" else "Prayer Journal", if (isTelugu) "వ్యక్తిగత ప్రార్థనలు" else "Daily Reflections", Icons.Default.EditNote, Color(0xFF5D4037), AppRoute.PrayerJournal, "quick_prayer_journal"),
+            QuickModuleItem(if (isTelugu) "వ్రతాల ట్రాకర్" else "Vratham Tracker", if (isTelugu) "వ్రతాలు & పూజలు" else "Fasting & Vows", Icons.Default.EventAvailable, Color(0xFF00796B), AppRoute.VrathamTracker, "quick_vratham_tracker"),
+            QuickModuleItem(strings.aiAssistantLabel, if (isTelugu) "భక్తి సహాయకుడు" else "Spiritual Guide", Icons.Default.AutoAwesome, Color(0xFF4527A0), AppRoute.AiAssistant, "quick_ai_assistant")
         )
+    }
+
+    val preferredDeity = settings.preferredDeityKey.takeUnless { it.isBlank() || it == "all" }.orEmpty()
+    val personalizedStories = remember(preferredDeity) {
+        val all = viewModel.repository.stories
+        if (preferredDeity.isBlank()) all
+        else all.sortedByDescending { it.deityKey.equals(preferredDeity, ignoreCase = true) }
+    }
+    val personalizedSongs = remember(preferredDeity) {
+        val all = viewModel.repository.songs
+        if (preferredDeity.isBlank()) all
+        else all.sortedByDescending { it.deityKey.equals(preferredDeity, ignoreCase = true) }
+    }
+    val personalizedTemples = remember(preferredDeity) {
+        val all = viewModel.repository.temples
+        if (preferredDeity.isBlank()) all
+        else all.sortedByDescending { it.deityKey.equals(preferredDeity, ignoreCase = true) }
     }
 
     LazyColumn(
@@ -195,6 +221,18 @@ fun HomeScreen(
                                 color = SoftIvory.copy(alpha = 0.88f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.navigateProtected(AppRoute.Profile) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("home_account_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccountCircle,
+                                contentDescription = currentUser?.fullName ?: "Login / Account",
+                                tint = if (currentUser != null) BrightGold else SoftIvory
                             )
                         }
                         IconButton(
@@ -585,7 +623,119 @@ fun HomeScreen(
             }
         }
 
-        // 6. Featured Epics (Ramayanam, Bhagavatam, Hanuman Charitra, Mahabharatam)
+        // 5A. Bhakthi — Complete Devotional Collection + Prominent See All
+        item {
+            val bhakthiPreview = remember(viewModel) { viewModel.allBhakthiItems.take(8) }
+            SectionHeader(
+                titleTelugu = if (selectedLanguage == AppLanguage.TELUGU) "భక్తి (${viewModel.allBhakthiItems.size})" else "Bhakthi (${viewModel.allBhakthiItems.size})",
+                actionLabelTelugu = if (selectedLanguage == AppLanguage.TELUGU) "అన్నీ చూడండి" else "See All",
+                onActionClick = { viewModel.navigateTo(AppRoute.BhakthiAll) },
+                modifier = Modifier.testTag("home_bhakthi_see_all")
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(bhakthiPreview, key = { it.id }) { item ->
+                    TempleCard(
+                        modifier = Modifier.width(196.dp),
+                        onClick = { viewModel.navigateTo(AppRoute.BhakthiDetail(item.id)) },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(item.imageRes),
+                            contentDescription = item.titleTelugu,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(102.dp)
+                        )
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(item.category.labelTelugu, style = MaterialTheme.typography.labelSmall, color = SaffronOrange, maxLines = 1)
+                            Text(item.titleTelugu, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(item.subtitleTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5B. Sadhanai — Spiritual Practices & Activities + Prominent See All
+        item {
+            val sadhanaiPreview = remember(viewModel) { viewModel.allSadhanaiActivities.take(8) }
+            SectionHeader(
+                titleTelugu = if (selectedLanguage == AppLanguage.TELUGU) "సాధన (${viewModel.allSadhanaiActivities.size})" else "Sadhanai (${viewModel.allSadhanaiActivities.size})",
+                actionLabelTelugu = if (selectedLanguage == AppLanguage.TELUGU) "అన్నీ చూడండి" else "See All",
+                onActionClick = { viewModel.navigateTo(AppRoute.SadhanaiAll) },
+                modifier = Modifier.testTag("home_sadhanai_see_all")
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(sadhanaiPreview, key = { it.id }) { act ->
+                    TempleCard(
+                        modifier = Modifier.width(196.dp),
+                        onClick = { viewModel.navigateTo(AppRoute.SadhanaiDetail(act.id)) },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(act.imageRes),
+                            contentDescription = act.titleTelugu,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(98.dp)
+                        )
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(act.durationLabelTelugu, style = MaterialTheme.typography.labelSmall, color = SaffronOrange, maxLines = 1)
+                            Text(act.titleTelugu, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(act.subtitleTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5C. Deity-Wise Personalized Home Selector
+        item {
+            SectionHeader(
+                titleTelugu = if (isTelugu) "మీ ఇష్టదైవం" else "Personalize by Deity",
+                actionLabelTelugu = if (isTelugu) "చిత్రమాలిక" else "Gallery",
+                onActionClick = { viewModel.navigateTo(AppRoute.DeityGallery(preferredDeity.takeIf { it.isNotBlank() })) }
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    FilterChip(
+                        selected = preferredDeity.isBlank(),
+                        onClick = { viewModel.selectPreferredDeity("") },
+                        label = { Text(strings.allCategoriesLabel) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeepMaroon,
+                            selectedLabelColor = BrightGold
+                        ),
+                        modifier = Modifier.testTag("home_deity_all")
+                    )
+                }
+                items(viewModel.repository.deityGallerySections, key = { it.deityKey }) { section ->
+                    FilterChip(
+                        selected = preferredDeity == section.deityKey,
+                        onClick = { viewModel.selectPreferredDeity(section.deityKey) },
+                        label = { Text(if (isTelugu) section.nameTelugu else section.nameEnglish) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeepMaroon,
+                            selectedLabelColor = BrightGold
+                        ),
+                        modifier = Modifier.testTag("home_deity_${section.deityKey}")
+                    )
+                }
+            }
+        }
+
+        // 6. Featured Epics (Personalized by Preferred Deity)
         item {
             SectionHeader(
                 titleTelugu = strings.featuredEpicsTitle,
@@ -596,7 +746,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(viewModel.repository.stories.take(5), key = { it.id }) { story ->
+                items(personalizedStories.take(6), key = { it.id }) { story ->
                     StoryShowcaseCard(
                         story = story,
                         onClick = { viewModel.navigateTo(AppRoute.StoryDetail(story.id)) }
@@ -605,18 +755,19 @@ fun HomeScreen(
             }
         }
 
-        // 7. Expanded Sacred Collections (Vishnu Puranam, Lakshmi, Prahlada, Dhruva, Markandeya, Alwar, Nayanmar, Venkateswara, Subrahmanya, Navagraha, Sai Baba, etc.)
+        // 7. Balala Bhakti Showcase (12 Complete Children's Stories + Prominent See All)
         item {
             SectionHeader(
-                titleTelugu = strings.moreSacredTitle,
+                titleTelugu = if (isTelugu) "బాలల భక్తి కథలు (12)" else "Kids Bhakti Stories (12)",
                 actionLabelTelugu = strings.seeAllLabel,
-                onActionClick = { viewModel.navigateTo(AppRoute.Stories()) }
+                onActionClick = { viewModel.navigateTo(AppRoute.KidsMode) },
+                modifier = Modifier.testTag("home_balala_see_all")
             )
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(viewModel.repository.stories.drop(5), key = { it.id }) { story ->
+                items(viewModel.repository.balalaBhaktiStories.take(6), key = { it.id }) { story ->
                     StoryShowcaseCard(
                         story = story,
                         onClick = { viewModel.navigateTo(AppRoute.StoryDetail(story.id)) }
@@ -625,7 +776,155 @@ fun HomeScreen(
             }
         }
 
-        // 8. Devotional Songs Preview Row (Strictly opens MusicPlaybackService — NEVER TTS)
+        // 8. Drushya Kathalu Showcase (10 Visual Stories + Prominent See All)
+        item {
+            SectionHeader(
+                titleTelugu = if (isTelugu) "దృశ్య కథలు (10)" else "Drushya Kathalu — Visual Stories (10)",
+                actionLabelTelugu = strings.seeAllLabel,
+                onActionClick = { viewModel.navigateTo(AppRoute.DrushyaKathaluList) },
+                modifier = Modifier.testTag("home_drushya_see_all")
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(viewModel.repository.animatedStories.take(6), key = { it.id }) { anim ->
+                    TempleCard(
+                        modifier = Modifier.width(214.dp),
+                        onClick = { viewModel.navigateTo(AppRoute.AnimatedStories(anim.id)) },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(anim.imageRes),
+                            contentDescription = anim.titleTelugu,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(112.dp)
+                        )
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(anim.categoryTelugu, style = MaterialTheme.typography.labelSmall, color = SaffronOrange, maxLines = 1)
+                            Text(anim.titleTelugu, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${anim.scenes.size} దృశ్యాలు • ఆడియో", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 9. Bhakthi Sevalu Showcase (12 Complete Devotional Services + Prominent See All)
+        item {
+            SectionHeader(
+                titleTelugu = if (isTelugu) "భక్తి సేవలు (12)" else "Bhakti Sevalu (12)",
+                actionLabelTelugu = strings.seeAllLabel,
+                onActionClick = { viewModel.navigateTo(AppRoute.BhaktiSevaluList) },
+                modifier = Modifier.testTag("home_bhakti_sevalu_see_all")
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(viewModel.repository.bhaktiSevalu.take(6), key = { it.id }) { seva ->
+                    TempleCard(
+                        modifier = Modifier.width(220.dp),
+                        onClick = { viewModel.navigateTo(AppRoute.BhaktiSevaDetail(seva.id)) },
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Image(
+                                painter = painterResource(seva.imageRes),
+                                contentDescription = seva.titleTelugu,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(seva.categoryTelugu, style = MaterialTheme.typography.labelSmall, color = SaffronOrange, maxLines = 1)
+                                Text(seva.titleTelugu, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10. Sacred Temples Pan-India Directory Showcase (31 Temples + Prominent See All)
+        item {
+            SectionHeader(
+                titleTelugu = if (isTelugu) "పుణ్యక్షేత్రాలు (${viewModel.repository.temples.size})" else "Sacred Temples (${viewModel.repository.temples.size})",
+                actionLabelTelugu = strings.seeAllLabel,
+                onActionClick = { viewModel.navigateTo(AppRoute.TempleExplorer) },
+                modifier = Modifier.testTag("home_temples_see_all")
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(personalizedTemples.take(6), key = { it.id }) { temple ->
+                    TempleCard(
+                        modifier = Modifier.width(214.dp),
+                        onClick = { viewModel.navigateTo(AppRoute.TempleDetail(temple.id)) },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(temple.imageRes),
+                            contentDescription = temple.nameTelugu,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(108.dp)
+                        )
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(temple.nameTelugu, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(temple.locationTelugu, style = MaterialTheme.typography.labelSmall, color = SaffronOrange, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(temple.deityTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 11. Strict Deity Gallery & HD Wallpapers Preview
+        item {
+            SectionHeader(
+                titleTelugu = if (isTelugu) "దేవతా చిత్రమాలిక & HD వాల్‌పేపర్లు" else "Deity Gallery & HD Wallpapers",
+                actionLabelTelugu = strings.seeAllLabel,
+                onActionClick = { viewModel.navigateTo(AppRoute.DeityGallery()) },
+                modifier = Modifier.testTag("home_gallery_see_all")
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(viewModel.repository.deityGallerySections, key = { "gal_${it.deityKey}" }) { section ->
+                    TempleCard(
+                        modifier = Modifier.width(126.dp),
+                        onClick = { viewModel.navigateTo(AppRoute.DeityGallery(section.deityKey)) },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(section.primaryImageRes),
+                            contentDescription = section.nameEnglish,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp)
+                        )
+                        Text(
+                            text = if (isTelugu) section.nameTelugu else section.nameEnglish,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 12. Devotional Songs Preview Row (Strictly opens MusicPlaybackService — NEVER TTS)
         item {
             SectionHeader(
                 titleTelugu = strings.devotionalMusicPreviewTitle,
@@ -636,7 +935,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(viewModel.repository.songs.take(6), key = { it.id }) { song ->
+                items(personalizedSongs.take(6), key = { it.id }) { song ->
                     TempleCard(
                         modifier = Modifier.width(210.dp),
                         onClick = {

@@ -12,20 +12,30 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Favorite
@@ -37,6 +47,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -49,37 +60,60 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.model.BottomNavTab
+import com.example.service.ActiveAudioChannel
 import com.example.service.AppStrings
 import com.example.service.DevotionalNotificationHelper
 import com.example.service.LocalAppStrings
+import com.example.ui.components.AuthLoadingAnimation
+import com.example.ui.components.DevotionalBackground
+import com.example.ui.components.DiyaAnimation
 import com.example.ui.components.FullScreenAudioPlayerOverlay
 import com.example.ui.components.FullScreenMusicPlayerOverlay
 import com.example.ui.components.MiniAudioPlayerBar
 import com.example.ui.components.MiniMusicPlayerBar
+import com.example.ui.screens.AccountProfileScreen
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AnimatedStoryModeScreen
+import com.example.ui.screens.BhakthiAllScreen
+import com.example.ui.screens.BhakthiDetailScreen
+import com.example.ui.screens.BhaktiSevaDetailScreen
+import com.example.ui.screens.BhaktiSevaluListScreen
 import com.example.ui.screens.DailyPoojaScreen
+import com.example.ui.screens.DeityGalleryScreen
+import com.example.ui.screens.DrushyaKathaluListScreen
 import com.example.ui.screens.FavoritesScreen
+import com.example.ui.screens.ForgotPasswordScreen
 import com.example.ui.screens.GlobalSearchScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.JapamalaScreen
 import com.example.ui.screens.KidsBhaktiModeScreen
+import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.MusicStudioScreen
 import com.example.ui.screens.PanchangamScreen
 import com.example.ui.screens.PrayerJournalScreen
 import com.example.ui.screens.QuizzesScreen
+import com.example.ui.screens.RegisterScreen
+import com.example.ui.screens.SadhanaiAllScreen
+import com.example.ui.screens.SadhanaiDetailScreen
 import com.example.ui.screens.SettingsAndOfflineScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StoryDetailScreen
@@ -88,9 +122,13 @@ import com.example.ui.screens.TempleDetailScreen
 import com.example.ui.screens.TempleExplorerScreen
 import com.example.ui.screens.VrathamTrackerScreen
 import com.example.ui.screens.WallpapersScreen
+import com.example.ui.theme.AuthTempleGold
+import com.example.ui.theme.AuthWarmIvory
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.DeepMaroon
 import com.example.ui.theme.DivyaKathaluTheme
+import com.example.ui.theme.SoftIvory
+import com.example.ui.theme.TempleMaroonDark
 import com.example.viewmodel.DivyaKathaluViewModel
 
 class MainActivity : ComponentActivity() {
@@ -121,15 +159,38 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val strings = LocalAppStrings.current
+    val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val isSplashVisible by viewModel.isSplashVisible.collectAsStateWithLifecycle()
+    val isAuthRestoring by viewModel.isAuthRestoring.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val backStack by viewModel.backStack.collectAsStateWithLifecycle()
+    val globalAudioState by viewModel.globalAudioState.collectAsStateWithLifecycle()
     val narrationState by viewModel.storyNarrationState.collectAsStateWithLifecycle()
     val musicState by viewModel.musicState.collectAsStateWithLifecycle()
     val isFullStoryPlayerOpen by viewModel.isFullScreenStoryPlayerOpen.collectAsStateWithLifecycle()
     val isFullMusicPlayerOpen by viewModel.isFullScreenMusicPlayerOpen.collectAsStateWithLifecycle()
 
-    val currentRoute = backStack.lastOrNull() ?: AppRoute.Home
+    // Re-check session validity/refresh whenever app resumes from background
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.verifyActiveSessionOrRedirect()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val rawRoute = backStack.lastOrNull()
+        ?: if (currentUser != null) AppRoute.Home else AppRoute.Login()
+
+    // Strict authentication-aware routing: unauthenticated users can only view Login, Register, or ForgotPassword
+    val isAuthRoute = rawRoute is AppRoute.Login ||
+        rawRoute is AppRoute.Register ||
+        rawRoute is AppRoute.ForgotPassword
+    val currentRoute = if (currentUser == null && !isAuthRoute) AppRoute.Login() else rawRoute
 
     val localAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val activeSong = musicState.currentSong
@@ -158,7 +219,13 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
     }
 
     val anyFullPlayerOpen = isFullMusicPlayerOpen || isFullStoryPlayerOpen
-    BackHandler(enabled = !isSplashVisible && (anyFullPlayerOpen || backStack.size > 1 || currentRoute != AppRoute.Home)) {
+    val canHandleBack = !isSplashVisible && !isAuthRestoring && (
+        anyFullPlayerOpen ||
+            backStack.size > 1 ||
+            (currentUser != null && currentRoute != AppRoute.Home) ||
+            (currentUser == null && currentRoute !is AppRoute.Login)
+        )
+    BackHandler(enabled = canHandleBack) {
         viewModel.navigateBack()
     }
 
@@ -167,12 +234,23 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
         return
     }
 
-    // 5 Main Bottom Tabs: Home, Stories, Songs, Search, Favorites (opens directly to Home — zero authentication)
-    val isMainTab = currentRoute is AppRoute.Home ||
-        currentRoute is AppRoute.Stories ||
-        currentRoute is AppRoute.Songs ||
-        (currentRoute is AppRoute.Search && backStack.size == 1) ||
-        currentRoute is AppRoute.Favorites
+    // Prevent Login screen flash while restoring persisted session on launch
+    if (isAuthRestoring) {
+        AuthSessionRestoreView(
+            appTitle = strings.appTitle,
+            isTelugu = selectedLanguage == AppLanguage.TELUGU
+        )
+        return
+    }
+
+    // 5 Main Bottom Tabs: Home, Stories, Songs, Search, Favorites (strictly when authenticated)
+    val isMainTab = currentUser != null && (
+        currentRoute is AppRoute.Home ||
+            currentRoute is AppRoute.Stories ||
+            currentRoute is AppRoute.Songs ||
+            (currentRoute is AppRoute.Search && backStack.size == 1) ||
+            currentRoute is AppRoute.Favorites
+        )
 
     val activeTab = when (currentRoute) {
         is AppRoute.Home -> BottomNavTab.HOME
@@ -183,9 +261,12 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
         else -> BottomNavTab.HOME
     }
 
-    val showMusicMiniBar = musicState.currentSong != null && !anyFullPlayerOpen &&
-        (musicState.isPlaying || narrationState.currentTrack == null || !narrationState.isPlaying)
-    val showStoryMiniBar = !showMusicMiniBar && narrationState.currentTrack != null && !anyFullPlayerOpen
+    val showMusicMiniBar = currentUser != null && !anyFullPlayerOpen &&
+        globalAudioState.activeChannel == ActiveAudioChannel.MUSIC &&
+        musicState.currentSong != null
+    val showStoryMiniBar = currentUser != null && !anyFullPlayerOpen &&
+        globalAudioState.activeChannel == ActiveAudioChannel.NARRATION &&
+        narrationState.currentTrack != null
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 600.dp
@@ -321,7 +402,11 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                             onBack = { viewModel.navigateBack() }
                         )
                         is AppRoute.Favorites -> FavoritesScreen(viewModel = viewModel)
-                        is AppRoute.Settings, is AppRoute.Profile -> SettingsAndOfflineScreen(
+                        is AppRoute.Settings -> SettingsAndOfflineScreen(
+                            viewModel = viewModel,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.Profile -> AccountProfileScreen(
                             viewModel = viewModel,
                             onBack = { viewModel.navigateBack() }
                         )
@@ -339,15 +424,88 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                             onBack = { viewModel.navigateBack() }
                         )
                         is AppRoute.KidsMode -> KidsBhaktiModeScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
-                        is AppRoute.AnimatedStories -> AnimatedStoryModeScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
+                        is AppRoute.DrushyaKathaluList -> DrushyaKathaluListScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
+                        is AppRoute.AnimatedStories -> AnimatedStoryModeScreen(
+                            viewModel = viewModel,
+                            initialStoryId = route.initialStoryId,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.BhaktiSevaluList -> BhaktiSevaluListScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
+                        is AppRoute.BhaktiSevaDetail -> BhaktiSevaDetailScreen(
+                            viewModel = viewModel,
+                            sevaId = route.sevaId,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.DeityGallery -> DeityGalleryScreen(
+                            viewModel = viewModel,
+                            initialDeityKey = route.initialDeityKey,
+                            onBack = { viewModel.navigateBack() }
+                        )
                         is AppRoute.Wallpapers -> WallpapersScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.Quizzes -> QuizzesScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.PrayerJournal -> PrayerJournalScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.VrathamTracker -> VrathamTrackerScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
+                        is AppRoute.Login, is AppRoute.Register, is AppRoute.ForgotPassword -> {
+                            AnimatedContent(
+                                targetState = route,
+                                transitionSpec = {
+                                    val forward = (initialState is AppRoute.Login && (targetState is AppRoute.Register || targetState is AppRoute.ForgotPassword))
+                                    if (forward) {
+                                        (slideInHorizontally(tween(340)) { it / 3 } + fadeIn(tween(320))) togetherWith
+                                            (slideOutHorizontally(tween(280)) { -it / 4 } + fadeOut(tween(240)))
+                                    } else {
+                                        (slideInHorizontally(tween(340)) { -it / 3 } + fadeIn(tween(320))) togetherWith
+                                            (slideOutHorizontally(tween(280)) { it / 4 } + fadeOut(tween(240)))
+                                    }
+                                },
+                                label = "auth_route_transition"
+                            ) { authRoute ->
+                                when (authRoute) {
+                                    is AppRoute.Login -> LoginScreen(
+                                        viewModel = viewModel,
+                                        prefilledIdentifier = authRoute.prefilledIdentifier,
+                                        showBackButton = currentUser != null,
+                                        onBack = { viewModel.navigateBack() }
+                                    )
+                                    is AppRoute.Register -> RegisterScreen(
+                                        viewModel = viewModel,
+                                        onBack = { viewModel.navigateBack() }
+                                    )
+                                    is AppRoute.ForgotPassword -> ForgotPasswordScreen(
+                                        viewModel = viewModel,
+                                        prefilledIdentifier = authRoute.prefilledIdentifier,
+                                        onBack = { viewModel.navigateBack() }
+                                    )
+                                    else -> Unit
+                                }
+                            }
+                        }
+                        is AppRoute.BhakthiAll -> BhakthiAllScreen(
+                            viewModel = viewModel,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.BhakthiDetail -> BhakthiDetailScreen(
+                            viewModel = viewModel,
+                            itemId = route.itemId,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.SadhanaiAll -> SadhanaiAllScreen(
+                            viewModel = viewModel,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.SadhanaiDetail -> SadhanaiDetailScreen(
+                            viewModel = viewModel,
+                            activityId = route.activityId,
+                            onBack = { viewModel.navigateBack() }
+                        )
                     }
 
                     // Show Mini Player on secondary screens as well when active
-                    if (!isMainTab && currentRoute !is AppRoute.AiAssistant) {
+                    val hideMiniPlayerOnScreen = currentRoute is AppRoute.AiAssistant ||
+                        currentRoute is AppRoute.Login ||
+                        currentRoute is AppRoute.Register ||
+                        currentRoute is AppRoute.ForgotPassword
+                    if (!isMainTab && !hideMiniPlayerOnScreen) {
                         if (showMusicMiniBar) {
                             MiniMusicPlayerBar(
                                 musicState = musicState,
@@ -431,6 +589,40 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         Toast.makeText(context, "Unable to open TTS settings.", Toast.LENGTH_SHORT).show()
                     }
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthSessionRestoreView(
+    appTitle: String,
+    isTelugu: Boolean
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("auth_restoring_view"),
+        contentAlignment = Alignment.Center
+    ) {
+        DevotionalBackground()
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            DiyaAnimation(size = 96.dp)
+            AuthLoadingAnimation(size = 40.dp, ringColor = AuthTempleGold)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = appTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                color = AuthWarmIvory,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (isTelugu) "మీ సెషన్ పునరుద్ధరిస్తున్నాము..." else "Restoring your session...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = AuthTempleGold.copy(alpha = 0.92f)
             )
         }
     }

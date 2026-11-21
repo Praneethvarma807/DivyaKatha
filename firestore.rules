@@ -1,0 +1,431 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // DEFAULT DENY ALL
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // AUTHENTICATION & AUTHORIZATION HELPERS
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true) ||
+        (request.auth.token.email == 'praneethvarma848@gmail.com' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-:.]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(field, maxLen) {
+      return !(field in incoming()) || (incoming()[field] is string && incoming()[field].size() <= maxLen);
+    }
+
+    function isOptionalInt(field, minVal, maxVal) {
+      return !(field in incoming()) || (incoming()[field] is int && incoming()[field] >= minVal && incoming()[field] <= maxVal);
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // =========================================================================
+    // 1. USER PROFILE (/users/{userId})
+    // =========================================================================
+    function isValidUserProfileFields() {
+      let data = incoming();
+      return isNonEmptyString(data.fullName, 100)
+        && data.email is string && data.email.size() <= 150
+        && isNonEmptyString(data.preferredLanguage, 10)
+        && data.favoriteDeities is list && data.favoriteDeities.size() <= 20
+        && data.favoriteCategories is list && data.favoriteCategories.size() <= 20
+        && data.notificationEnabled is bool
+        && isNonEmptyString(data.timezone, 80)
+        && isOptionalString('mobileNumber', 25)
+        && isOptionalString('dateOfBirth', 25)
+        && isOptionalString('photoUri', 500)
+        && isOptionalString('theme', 20)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserProfileCreate() {
+      let allowed = [
+        'fullName', 'email', 'mobileNumber', 'dateOfBirth', 'photoUri',
+        'preferredLanguage', 'favoriteDeities', 'favoriteCategories',
+        'notificationEnabled', 'timezone', 'theme', 'createdAt', 'updatedAt'
+      ];
+      let required = [
+        'fullName', 'email', 'preferredLanguage', 'favoriteDeities',
+        'favoriteCategories', 'notificationEnabled', 'timezone', 'createdAt', 'updatedAt'
+      ];
+      return incoming().keys().hasAll(required)
+        && incoming().keys().hasOnly(allowed)
+        && isValidUserProfileFields();
+    }
+
+    function isValidUserProfileUpdate() {
+      let mutable = [
+        'fullName', 'email', 'mobileNumber', 'dateOfBirth', 'photoUri',
+        'preferredLanguage', 'favoriteDeities', 'favoriteCategories',
+        'notificationEnabled', 'timezone', 'theme', 'updatedAt'
+      ];
+      return incoming().diff(existing()).affectedKeys().hasOnly(mutable)
+        && incoming().createdAt == existing().createdAt
+        && isValidUserProfileFields();
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfileCreate();
+      allow update: if isOwner(userId) && isValidUserProfileUpdate();
+      allow delete: if isOwner(userId) || isAdmin();
+
+      // =======================================================================
+      // 2. REMINDERS (/users/{userId}/reminders/{reminderId})
+      // =======================================================================
+      function isValidReminderFields(ownerUid) {
+        let data = incoming();
+        return data.userId == ownerUid
+          && isNonEmptyString(data.title, 120)
+          && isNonEmptyString(data.category, 40)
+          && data.hour is int && data.hour >= 0 && data.hour <= 23
+          && data.minute is int && data.minute >= 0 && data.minute <= 59
+          && data.repeatType in ['DAILY', 'WEEKDAYS', 'WEEKENDS', 'SELECTED_DATES', 'CUSTOM_RECURRING']
+          && data.enabled is bool
+          && data.snoozeMinutes is int && data.snoozeMinutes >= 1 && data.snoozeMinutes <= 120
+          && isNonEmptyString(data.timezone, 80)
+          && isOptionalString('description', 400)
+          && isOptionalString('preferredDeity', 60)
+          && isOptionalString('contentId', 120)
+          && isOptionalString('reminderDate', 25)
+          && (!('weekdays' in data) || (data.weekdays is list && data.weekdays.size() <= 7))
+          && isOptionalString('startDate', 25)
+          && isOptionalString('endDate', 25)
+          && isOptionalString('notificationSound', 50)
+          && isValidTimestamp(data.createdAt)
+          && isValidTimestamp(data.updatedAt);
+      }
+
+      function isValidReminderCreate(ownerUid) {
+        let allowed = [
+          'userId', 'title', 'description', 'category', 'preferredDeity', 'contentId',
+          'reminderDate', 'hour', 'minute', 'repeatType', 'weekdays', 'startDate', 'endDate',
+          'enabled', 'notificationSound', 'snoozeMinutes', 'timezone', 'createdAt', 'updatedAt'
+        ];
+        let required = [
+          'userId', 'title', 'category', 'hour', 'minute', 'repeatType',
+          'enabled', 'snoozeMinutes', 'timezone', 'createdAt', 'updatedAt'
+        ];
+        return incoming().keys().hasAll(required)
+          && incoming().keys().hasOnly(allowed)
+          && isValidReminderFields(ownerUid);
+      }
+
+      function isValidReminderUpdate(ownerUid) {
+        let mutable = [
+          'title', 'description', 'category', 'preferredDeity', 'contentId',
+          'reminderDate', 'hour', 'minute', 'repeatType', 'weekdays', 'startDate', 'endDate',
+          'enabled', 'notificationSound', 'snoozeMinutes', 'timezone', 'updatedAt'
+        ];
+        return incoming().diff(existing()).affectedKeys().hasOnly(mutable)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && isValidReminderFields(ownerUid);
+      }
+
+      match /reminders/{reminderId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(reminderId) && isValidReminderCreate(userId);
+        allow update: if isOwner(userId) && isValidReminderUpdate(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      // =======================================================================
+      // 3. REMINDER HISTORY (/users/{userId}/reminder_history/{historyId})
+      // =======================================================================
+      function isValidReminderHistoryFields(ownerUid) {
+        let data = incoming();
+        return data.userId == ownerUid
+          && isNonEmptyString(data.reminderId, 120)
+          && isNonEmptyString(data.reminderTitle, 120)
+          && data.scheduledAtMillis is int && data.scheduledAtMillis >= 0
+          && isOptionalInt('completedAtMillis', 0, 9999999999999)
+          && data.status in ['COMPLETED', 'SNOOZED', 'MISSED', 'SENT']
+          && isValidTimestamp(data.createdAt);
+      }
+
+      function isValidReminderHistoryCreate(ownerUid) {
+        let allowed = ['userId', 'reminderId', 'reminderTitle', 'scheduledAtMillis', 'completedAtMillis', 'status', 'createdAt'];
+        let required = ['userId', 'reminderId', 'reminderTitle', 'scheduledAtMillis', 'status', 'createdAt'];
+        return incoming().keys().hasAll(required)
+          && incoming().keys().hasOnly(allowed)
+          && isValidReminderHistoryFields(ownerUid);
+      }
+
+      function isValidReminderHistoryUpdate(ownerUid) {
+        let mutable = ['completedAtMillis', 'status'];
+        return incoming().diff(existing()).affectedKeys().hasOnly(mutable)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && isValidReminderHistoryFields(ownerUid);
+      }
+
+      match /reminder_history/{historyId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(historyId) && isValidReminderHistoryCreate(userId);
+        allow update: if isOwner(userId) && isValidReminderHistoryUpdate(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      // =======================================================================
+      // 4. DEVOTIONAL CALENDAR EVENTS (/users/{userId}/events/{eventId})
+      // =======================================================================
+      function isValidEventFields(ownerUid) {
+        let data = incoming();
+        return data.userId == ownerUid
+          && isNonEmptyString(data.title, 120)
+          && isNonEmptyString(data.eventDate, 25)
+          && isOptionalString('eventTime', 20)
+          && isOptionalString('description', 500)
+          && isNonEmptyString(data.category, 50)
+          && data.completed is bool
+          && isValidTimestamp(data.createdAt)
+          && isValidTimestamp(data.updatedAt);
+      }
+
+      function isValidEventCreate(ownerUid) {
+        let allowed = ['userId', 'title', 'eventDate', 'eventTime', 'description', 'category', 'completed', 'createdAt', 'updatedAt'];
+        let required = ['userId', 'title', 'eventDate', 'category', 'completed', 'createdAt', 'updatedAt'];
+        return incoming().keys().hasAll(required)
+          && incoming().keys().hasOnly(allowed)
+          && isValidEventFields(ownerUid);
+      }
+
+      function isValidEventUpdate(ownerUid) {
+        let mutable = ['title', 'eventDate', 'eventTime', 'description', 'category', 'completed', 'updatedAt'];
+        return incoming().diff(existing()).affectedKeys().hasOnly(mutable)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && isValidEventFields(ownerUid);
+      }
+
+      match /events/{eventId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(eventId) && isValidEventCreate(userId);
+        allow update: if isOwner(userId) && isValidEventUpdate(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      // =======================================================================
+      // 5. FAVORITES (/users/{userId}/favorites/{favId})
+      // =======================================================================
+      function isValidFavoriteFields(ownerUid) {
+        let data = incoming();
+        return data.userId == ownerUid
+          && isNonEmptyString(data.itemId, 120)
+          && data.itemType in ['story', 'episode', 'song', 'sloka', 'temple', 'wallpaper', 'deity', 'japam']
+          && isNonEmptyString(data.titleTelugu, 200)
+          && data.subtitleTelugu is string && data.subtitleTelugu.size() <= 250
+          && isOptionalString('parentStoryId', 120)
+          && isValidTimestamp(data.createdAt)
+          && isValidTimestamp(data.updatedAt);
+      }
+
+      function isValidFavoriteCreate(ownerUid) {
+        let allowed = ['userId', 'itemId', 'itemType', 'titleTelugu', 'subtitleTelugu', 'parentStoryId', 'createdAt', 'updatedAt'];
+        let required = ['userId', 'itemId', 'itemType', 'titleTelugu', 'subtitleTelugu', 'createdAt', 'updatedAt'];
+        return incoming().keys().hasAll(required)
+          && incoming().keys().hasOnly(allowed)
+          && isValidFavoriteFields(ownerUid);
+      }
+
+      function isValidFavoriteUpdate(ownerUid) {
+        let mutable = ['titleTelugu', 'subtitleTelugu', 'parentStoryId', 'updatedAt'];
+        return incoming().diff(existing()).affectedKeys().hasOnly(mutable)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && isValidFavoriteFields(ownerUid);
+      }
+
+      match /favorites/{favId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(favId) && isValidFavoriteCreate(userId);
+        allow update: if isOwner(userId) && isValidFavoriteUpdate(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      // =======================================================================
+      // 6. ACTIVITY HISTORY (/users/{userId}/history/{historyId})
+      // =======================================================================
+      function isValidHistoryFields(ownerUid) {
+        let data = incoming();
+        return data.userId == ownerUid
+          && isNonEmptyString(data.contentId, 120)
+          && data.activityType in ['story', 'song', 'audio', 'japam', 'reminder', 'temple']
+          && isNonEmptyString(data.titleTelugu, 200)
+          && isOptionalString('subtitleTelugu', 250)
+          && data.progress is number && data.progress >= 0 && data.progress <= 1
+          && isOptionalInt('positionMs', 0, 86400000)
+          && isOptionalString('chapterId', 120)
+          && isOptionalString('episodeId', 120)
+          && data.lastAccessedMillis is int && data.lastAccessedMillis >= 0
+          && isValidTimestamp(data.createdAt)
+          && isValidTimestamp(data.updatedAt);
+      }
+
+      function isValidHistoryCreate(ownerUid) {
+        let allowed = [
+          'userId', 'contentId', 'activityType', 'titleTelugu', 'subtitleTelugu',
+          'progress', 'positionMs', 'chapterId', 'episodeId', 'lastAccessedMillis',
+          'createdAt', 'updatedAt'
+        ];
+        let required = [
+          'userId', 'contentId', 'activityType', 'titleTelugu',
+          'progress', 'lastAccessedMillis', 'createdAt', 'updatedAt'
+        ];
+        return incoming().keys().hasAll(required)
+          && incoming().keys().hasOnly(allowed)
+          && isValidHistoryFields(ownerUid);
+      }
+
+      function isValidHistoryUpdate(ownerUid) {
+        let mutable = [
+          'titleTelugu', 'subtitleTelugu', 'progress', 'positionMs',
+          'chapterId', 'episodeId', 'lastAccessedMillis', 'updatedAt'
+        ];
+        return incoming().diff(existing()).affectedKeys().hasOnly(mutable)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && isValidHistoryFields(ownerUid);
+      }
+
+      match /history/{historyId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(historyId) && isValidHistoryCreate(userId);
+        allow update: if isOwner(userId) && isValidHistoryUpdate(userId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // =========================================================================
+    // 7. ADMIN ROLE REGISTRY (/admins/{adminUid})
+    // =========================================================================
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(adminUid)
+        && incoming().keys().hasAll(['email', 'active', 'createdAt'])
+        && incoming().keys().hasOnly(['email', 'active', 'createdAt'])
+        && isNonEmptyString(incoming().email, 150)
+        && incoming().active is bool
+        && isValidTimestamp(incoming().createdAt);
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 8. DEVOTIONAL ANNOUNCEMENTS (/announcements/{announcementId})
+    // =========================================================================
+    function isValidAnnouncementFields() {
+      let data = incoming();
+      return isNonEmptyString(data.title, 150)
+        && isNonEmptyString(data.message, 600)
+        && isNonEmptyString(data.category, 50)
+        && isOptionalString('featuredStoryId', 120)
+        && isOptionalString('deity', 60)
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncementCreate() {
+      let allowed = ['title', 'message', 'category', 'featuredStoryId', 'deity', 'active', 'createdAt', 'updatedAt'];
+      let required = ['title', 'message', 'category', 'active', 'createdAt', 'updatedAt'];
+      return incoming().keys().hasAll(required)
+        && incoming().keys().hasOnly(allowed)
+        && isValidAnnouncementFields();
+    }
+
+    function isValidAnnouncementUpdate() {
+      let mutable = ['title', 'message', 'category', 'featuredStoryId', 'deity', 'active', 'updatedAt'];
+      return incoming().diff(existing()).affectedKeys().hasOnly(mutable)
+        && incoming().createdAt == existing().createdAt
+        && isValidAnnouncementFields();
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(announcementId) && isValidAnnouncementCreate();
+      allow update: if isAdmin() && isValidAnnouncementUpdate();
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 9. ADMIN CURATED CONTENT (/admin_content/{contentId})
+    // =========================================================================
+    function isValidAdminContentFields() {
+      let data = incoming();
+      return isNonEmptyString(data.title, 150)
+        && data.subtitle is string && data.subtitle.size() <= 250
+        && isNonEmptyString(data.category, 50)
+        && isNonEmptyString(data.deity, 60)
+        && isNonEmptyString(data.description, 2000)
+        && data.featured is bool
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminContentCreate() {
+      let allowed = ['title', 'subtitle', 'category', 'deity', 'description', 'featured', 'active', 'createdAt', 'updatedAt'];
+      let required = ['title', 'subtitle', 'category', 'deity', 'description', 'featured', 'active', 'createdAt', 'updatedAt'];
+      return incoming().keys().hasAll(required)
+        && incoming().keys().hasOnly(allowed)
+        && isValidAdminContentFields();
+    }
+
+    function isValidAdminContentUpdate() {
+      let mutable = ['title', 'subtitle', 'category', 'deity', 'description', 'featured', 'active', 'updatedAt'];
+      return incoming().diff(existing()).affectedKeys().hasOnly(mutable)
+        && incoming().createdAt == existing().createdAt
+        && isValidAdminContentFields();
+    }
+
+    match /admin_content/{contentId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(contentId) && isValidAdminContentCreate();
+      allow update: if isAdmin() && isValidAdminContentUpdate();
+      allow delete: if isAdmin();
+    }
+  }
+}
