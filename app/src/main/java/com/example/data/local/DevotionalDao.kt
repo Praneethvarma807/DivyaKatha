@@ -196,6 +196,20 @@ interface DevotionalDao {
 
     @Query("DELETE FROM user_sessions")
     suspend fun clearActiveSession()
+
+    // AI Bhakti Chat History
+    @Query("SELECT * FROM ai_chat_messages ORDER BY timestampMillis ASC")
+    fun observeAiChatMessages(): Flow<List<AiChatMessageEntity>>
+
+    @Query("SELECT * FROM ai_chat_messages ORDER BY timestampMillis ASC")
+    suspend fun getAiChatMessagesOnce(): List<AiChatMessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAiChatMessage(message: AiChatMessageEntity)
+
+    @Query("DELETE FROM ai_chat_messages")
+    suspend fun clearAiChatMessages()
 }
+
 
 

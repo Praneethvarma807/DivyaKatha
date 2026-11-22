@@ -9,6 +9,7 @@ import com.example.data.DeityGalleryCatalog
 import com.example.data.DevotionalRepository
 import com.example.data.SadhanaiCategory
 import com.example.data.SadhanaiPracticeType
+import com.example.data.SongLibrary
 import com.example.data.StoryCatalogExpanded
 import com.example.data.local.DivyaKathaluDatabase
 import com.example.data.local.PrayerJournalEntryEntity
@@ -21,6 +22,7 @@ import com.example.model.SongCategory
 import com.example.service.ActiveAudioChannel
 import com.example.service.AuthResult
 import com.example.service.AuthService
+import com.example.service.FirebaseAIService
 import com.example.service.GlobalAudioController
 import com.example.service.GlobalAudioStatus
 import com.example.service.LanguageService
@@ -31,6 +33,8 @@ import com.example.service.PasswordStrength
 import com.example.service.RecommendationService
 import com.example.service.StoryNarrationService
 import com.example.service.StoryPlaybackStatus
+import com.example.ui.components.DevotionalGuideCatalog
+import com.example.ui.components.DevotionalToolsCatalog
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -145,15 +149,15 @@ class DivyaKathaluSuiteTest {
         assertTrue(MultilingualSearchService.suggestionsFor("Han").any { it.equals("Hanuman", ignoreCase = true) })
     }
 
-    // 3. Real Music Player: Honest Audio Unavailable state, NEVER invokes TTS, NEVER fakes progress
+    // 3. Real Music Player: Honest Audio Unavailable state when audioUrl is null, NEVER invokes TTS, NEVER fakes progress
     @Test
     fun `music playback service honestly reports Audio Not Available when audioUrl is null and never fakes playback`() {
         val musicService = MusicPlaybackService(context)
         try {
-            val songWithoutAudio = repository.songs.first()
-            assertFalse("Default catalog song should have no fake external MP3 URL", musicService.hasPlayableAudio(songWithoutAudio))
+            val songWithoutAudio = repository.songs.first().copy(audioUrl = null)
+            assertFalse("Song with null audioUrl should report hasPlayableAudio=false", musicService.hasPlayableAudio(songWithoutAudio))
 
-            musicService.playSong(songWithoutAudio, repository.songs)
+            musicService.playSong(songWithoutAudio, listOf(songWithoutAudio))
             val state = musicService.state.value
             assertEquals(songWithoutAudio.id, state.currentSong?.id)
             assertTrue("Must flag isAudioUnavailable=true when no real audio source exists", state.isAudioUnavailable)
@@ -626,12 +630,12 @@ class DivyaKathaluSuiteTest {
             controller.playNarrationTrack(t5)
             assertEquals("seva_1", controller.storyNarrationService.state.value.currentTrack?.id)
 
-            // 6. Switch to Devotional Song (even without attached MP3, MUST immediately stop active story narration!)
+            // 6. Switch to Devotional Song -> MUST immediately stop active story narration & resolve bundled MP3!
             controller.playSong(song, repository.songs)
             assertFalse("Story narration must stop immediately when a song is selected", controller.storyNarrationService.state.value.isPlaying)
             assertEquals(StoryPlaybackStatus.IDLE, controller.storyNarrationService.state.value.playbackStatus)
             assertEquals(song.id, controller.musicService.state.value.currentSong?.id)
-            assertTrue("Song without audioUrl must report unavailable honestly", controller.musicService.state.value.isAudioUnavailable)
+            assertFalse("Bundled devotional song must have playable real MP3 audio", controller.musicService.state.value.isAudioUnavailable)
 
             // 7. Switch back to Ramayanam from Song -> Music must stop immediately
             controller.playNarrationTrack(t1)
@@ -1176,6 +1180,198 @@ class DivyaKathaluSuiteTest {
                 resolvedClientId
             )
             assertTrue("Google Sign-In must report configured when google-services.json provides client_type 3", AuthService.isGoogleSignInConfigured(context))
+        }
+    }
+
+    // 30. All 18 Devotional Songs have real bundled MP3s in res/raw and switch cleanly without overlap
+    @Test
+    fun `all 18 devotional songs resolve to bundled MP3 raw resources and switch cleanly`() {
+        val songs = repository.songs
+        assertEquals("Expected all 18 devotional songs", 18, songs.size)
+        val musicService = MusicPlaybackService(context)
+        try {
+            songs.forEach { song ->
+                assertTrue("Song ${song.id} must have playable audio", musicService.hasPlayableAudio(song))
+                val resId = SongLibrary.resolveRawResIdFromUri(song.audioUrl)
+                assertNotNull("Song ${song.id} must resolve to a valid R.raw MP3 resource", resId)
+                val afd = context.resources.openRawResourceFd(resId!!)
+                assertTrue("MP3 asset for ${song.id} must be non-empty", afd.length > 10_000L)
+                afd.close()
+            }
+
+            // Switch Song A -> Song B -> Song C
+            musicService.playSong(songs[0], songs)
+            val s1 = musicService.state.value.playbackSessionId
+            assertEquals(songs[0].id, musicService.state.value.currentSong?.id)
+            assertFalse(musicService.state.value.isAudioUnavailable)
+
+            musicService.playSong(songs[1], songs)
+            val s2 = musicService.state.value.playbackSessionId
+            assertTrue("Session ID must increment on song switch", s2 > s1)
+            assertEquals(songs[1].id, musicService.state.value.currentSong?.id)
+            assertEquals(0L, musicService.state.value.currentPositionMs)
+        } finally {
+            musicService.release()
+        }
+    }
+
+    // 31. Story Narration estimated duration, 0.75x-1.5x speed scaling, ms seek, pause position preservation & auto-next
+    @Test
+    fun `story narration computes duration supports speed scaling ms seek and auto next toggle`() {
+        val narration = StoryNarrationService(context)
+        try {
+            val ramayanam = repository.getStoryById("story_ramayanam")!!
+            val ep = ramayanam.chapters.first().episodes.first()
+            val track = AudioPlaybackTrack(
+                id = "story_test_listen",
+                itemType = "story",
+                titleTelugu = ep.titleTelugu,
+                subtitleTelugu = ramayanam.titleTelugu,
+                sentences = ep.paragraphsTelugu,
+                imageRes = ramayanam.imageRes,
+                storyId = ramayanam.id,
+                episodeId = ep.id,
+                language = AppLanguage.TELUGU
+            )
+
+            narration.playStory(track)
+            val dur1x = narration.state.value.durationMs
+            assertTrue("TTS narration must expose positive estimated durationMs", dur1x > 0L)
+
+            narration.setPlaybackSpeed(1.5f)
+            assertEquals(1.5f, narration.state.value.playbackSpeed, 0.01f)
+            val dur15x = narration.state.value.durationMs
+            assertTrue("Faster 1.5x speed should shorten estimated duration", dur15x < dur1x)
+
+            narration.setPlaybackSpeed(0.75f)
+            assertEquals(0.75f, narration.state.value.playbackSpeed, 0.01f)
+
+            // Seek to middle of story via ms -> maps cleanly to a later sentence index
+            narration.seekToPositionMs(narration.state.value.durationMs / 2L)
+            val pausedIdx = narration.state.value.currentSentenceIndex
+            assertTrue("Seeking to midpoint should advance sentence index", pausedIdx > 0)
+
+            narration.pauseStory()
+            assertEquals("Pause must preserve sentence index", pausedIdx, narration.state.value.currentSentenceIndex)
+            assertTrue(narration.state.value.isPaused)
+
+            val initialAutoNext = narration.state.value.autoNextEnabled
+            narration.toggleAutoNext()
+            assertEquals(!initialAutoNext, narration.state.value.autoNextEnabled)
+        } finally {
+            narration.dispose()
+        }
+    }
+
+    // 32. VisualStoryEngine drives all 10 visual stories end-to-end with BGM/SFX toggles & mutual exclusion
+    @Test
+    fun `visual story engine validates all 10 visual stories scene navigation BGM SFX toggles and audio exclusivity`() {
+        val controller = GlobalAudioController(context)
+        try {
+            val engine = controller.visualStoryEngine
+            val allVisualStories = repository.animatedStories
+            assertEquals("Expected all 10 visual stories", 10, allVisualStories.size)
+
+            allVisualStories.forEach { st ->
+                assertTrue("${st.id} must have >=4 complete scenes", st.scenes.size >= 4)
+                assertTrue("${st.id} must have non-blank Telugu moral", st.moralTelugu.isNotBlank())
+                assertTrue("${st.id} must have valid drawable imageRes", st.imageRes != 0)
+                val bgmRes = SongLibrary.resolveBgmResForMood(st.moodType)
+                val afd = context.resources.openRawResourceFd(bgmRes)
+                assertTrue("BGM asset for mood ${st.moodType} must be non-empty", afd.length > 5_000L)
+                afd.close()
+            }
+
+            // Play first visual story and verify scene navigation, replay, BGM/SFX toggles
+            val firstStory = allVisualStories.first()
+            engine.play(firstStory, startSceneIndex = 0)
+            assertEquals(firstStory.id, engine.state.value.activeStory?.id)
+            assertTrue(engine.state.value.isPlaying)
+            assertEquals(0, engine.state.value.currentSceneIndex)
+
+            engine.nextScene()
+            assertEquals(1, engine.state.value.currentSceneIndex)
+            engine.previousScene()
+            assertEquals(0, engine.state.value.currentSceneIndex)
+
+            engine.toggleBgm()
+            assertFalse(engine.state.value.bgmEnabled)
+            engine.toggleSfx()
+            assertFalse(engine.state.value.sfxEnabled)
+            engine.toggleFullScreen()
+            assertTrue(engine.state.value.isFullScreen)
+
+            engine.pause()
+            assertFalse(engine.state.value.isPlaying)
+            assertTrue(engine.state.value.isPaused)
+
+            engine.replay()
+            assertEquals(0, engine.state.value.currentSceneIndex)
+            assertTrue(engine.state.value.isPlaying)
+
+            // Switching to a Devotional Song must stop VisualStoryEngine cleanly
+            controller.playSong(repository.songs.first(), repository.songs)
+            assertFalse("VisualStoryEngine must stop when a Devotional Song starts", engine.state.value.isPlaying)
+            assertFalse("Background music must stop when a Devotional Song starts", controller.soundEffects.isBgmPlaying)
+        } finally {
+            controller.release()
+        }
+    }
+
+    // 33. FirebaseAIService rate limiting + Room AI chat history persistence (save, reload, clear)
+    @Test
+    fun `firebase ai service enforces rate limiting and Room persists and clears AI chat history`() = runBlocking {
+        val aiService = FirebaseAIService(context, maxRequestsPerMinute = 3, minIntervalMs = 1_000L)
+        assertTrue(aiService.isLiveAiEnabled)
+        assertEquals("gemini-3.8-flash", FirebaseAIService.MODEL_NAME)
+
+        // Rate limit checks
+        assertEquals(null, aiService.checkRateLimit(nowMillis = 10_000L))
+        assertNotNull("Rapid back-to-back call within cooldown must be rate-limited", aiService.checkRateLimit(nowMillis = 10_500L))
+        assertEquals(null, aiService.checkRateLimit(nowMillis = 12_000L))
+        assertEquals(null, aiService.checkRateLimit(nowMillis = 14_000L))
+        assertNotNull("4th request inside 60s window must be rate-limited", aiService.checkRateLimit(nowMillis = 16_000L))
+
+        // Room persistence for AI chat conversation history
+        repository.saveAiChatMessage("u_1", isUser = true, textContent = "శ్రీరాముడి ధర్మం ఏమిటి?", languageCode = "te")
+        repository.saveAiChatMessage("a_1", isUser = false, textContent = "శ్రీరాముడు సత్యధర్మ పరిపాలకుడు.", languageCode = "te")
+
+        val restored = repository.getAiChatMessagesOnce()
+        assertEquals(2, restored.size)
+        assertEquals("u_1", restored[0].id)
+        assertTrue(restored[0].isUser)
+        assertEquals("a_1", restored[1].id)
+        assertFalse(restored[1].isUser)
+
+        repository.clearAiChatMessages()
+        assertTrue(repository.getAiChatMessagesOnce().isEmpty())
+    }
+
+    // 34. Same-screen Devotional Tools & Devotional Guide catalogs completeness
+    @Test
+    fun `devotional tools and devotional guide catalogs are complete unique and have valid routes`() {
+        val enStrings = LanguageService.stringsFor(AppLanguage.ENGLISH)
+        val teStrings = LanguageService.stringsFor(AppLanguage.TELUGU)
+
+        val enTools = DevotionalToolsCatalog.buildAllTools(enStrings, isTelugu = false)
+        val teTools = DevotionalToolsCatalog.buildAllTools(teStrings, isTelugu = true)
+        assertEquals("Expected all 15 devotional tools", 15, enTools.size)
+        assertEquals(enTools.size, teTools.size)
+        assertEquals(enTools.size, enTools.map { it.id }.toSet().size)
+        assertEquals(enTools.size, enTools.map { it.testTag }.toSet().size)
+        enTools.forEach { tool ->
+            assertTrue(tool.title.isNotBlank())
+            assertTrue(tool.subtitle.isNotBlank())
+        }
+
+        val guides = DevotionalGuideCatalog.allGuides
+        assertEquals("Expected all 10 devotional guides", 10, guides.size)
+        assertEquals(guides.size, guides.map { it.id }.toSet().size)
+        guides.forEach { guide ->
+            assertTrue("${guide.id} must have Telugu title", guide.titleTelugu.isNotBlank())
+            assertTrue("${guide.id} must have Telugu description", guide.descriptionTelugu.isNotBlank())
+            assertTrue("${guide.id} must have English title", guide.titleEnglish.isNotBlank())
+            assertTrue("${guide.id} must have English description", guide.descriptionEnglish.isNotBlank())
         }
     }
 }

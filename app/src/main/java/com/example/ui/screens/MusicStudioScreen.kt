@@ -457,7 +457,7 @@ fun MusicStudioScreen(
                                     color = if (hasAudio) DeepMaroon.copy(alpha = 0.12f) else SaffronOrange.copy(alpha = 0.14f)
                                 ) {
                                     Text(
-                                        text = if (hasAudio) "MP3/AAC" else strings.audioNotAvailableTitle.substringBefore(" ("),
+                                        text = if (hasAudio) "Real MP3" else strings.audioNotAvailableTitle.substringBefore(" ("),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (hasAudio) DeepMaroon else SaffronOrange,
                                         maxLines = 1,

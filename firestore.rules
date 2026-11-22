@@ -335,6 +335,29 @@ service cloud.firestore {
         allow update: if isOwner(userId) && isValidHistoryUpdate(userId);
         allow delete: if isOwner(userId);
       }
+
+      // =======================================================================
+      // 6B. AI BHAKTI CHAT HISTORY (/users/{userId}/ai_chats/{messageId})
+      // =======================================================================
+      function isValidAiChatCreate(ownerUid) {
+        let allowed = ['userId', 'role', 'text', 'languageCode', 'createdAt'];
+        let required = ['userId', 'role', 'text', 'languageCode', 'createdAt'];
+        let data = incoming();
+        return data.keys().hasAll(required)
+          && data.keys().hasOnly(allowed)
+          && data.userId == ownerUid
+          && data.role in ['user', 'model']
+          && isNonEmptyString(data.text, 8000)
+          && isNonEmptyString(data.languageCode, 10)
+          && isValidTimestamp(data.createdAt);
+      }
+
+      match /ai_chats/{messageId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(messageId) && isValidAiChatCreate(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId);
+      }
     }
 
     // =========================================================================

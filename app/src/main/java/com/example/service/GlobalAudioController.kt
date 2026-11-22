@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 enum class ActiveAudioChannel {
     NONE,
     NARRATION,
+    VISUAL_STORY,
     MUSIC
 }
 
@@ -57,15 +58,14 @@ data class GlobalAudioState(
 }
 
 /**
- * Centralized Global Audio Service & Queue Manager for Divya Kathalu.
+ * Centralized Global Audio Service & 5-Channel Coordinator for Divya Kathalu:
+ * 1. STORY_NARRATION ([StoryNarrationService])
+ * 2. VISUAL_STORY_NARRATION ([VisualStoryEngine] + [StoryNarrationService])
+ * 3. DEVOTIONAL_MUSIC ([MusicPlaybackService] — strictly real MP3 audio, never TTS)
+ * 4. BACKGROUND_MUSIC ([DevotionalSoundEffects] looping ambient BGM under Visual Stories)
+ * 5. SOUND_EFFECTS ([DevotionalSoundEffects] temple bell / conch / scene chime)
  *
- * Root-cause protection against overlapping or stalled playback when switching stories/songs:
- * 1. Owns the single app-wide [StoryNarrationService] and [MusicPlaybackService] instances.
- * 2. Before starting ANY new audio item (Ramayanam, Bhagavatam, Hanuman Charitra, Balala Bhakti,
- *    Drushya Kathalu, Bhakti Sevalu, Temple History, or Devotional Song), unconditionally stops
- *    the inactive channel (even if it is still LOADING, BUFFERING, or PAUSED) and increments the
- *    global [activeSessionId].
- * 3. Guarantees only ONE audio source is ever active at a time across every screen and navigation jump.
+ * Guarantees only ONE primary audio item is ever active at a time across every screen.
  */
 class GlobalAudioController(
     context: Context,
@@ -85,11 +85,14 @@ class GlobalAudioController(
     @Volatile
     private var globalSessionId: Long = 0L
 
+    val soundEffects: DevotionalSoundEffects = DevotionalSoundEffects(context)
+
     val musicService: MusicPlaybackService = MusicPlaybackService(
         context = context,
         onWillStartPlayback = {
-            // Hard-stop narration engine unconditionally (covers PLAYING, LOADING, BUFFERING, PAUSED, pending TTS)
-            Log.d(TAG, "Music channel taking audio ownership; stopping narration channel unconditionally.")
+            Log.d(TAG, "Music channel taking audio ownership; stopping narration & visual BGM unconditionally.")
+            soundEffects.stopBackgroundMusic()
+            visualStoryEngine.onExternalAudioTookOwnership()
             storyNarrationService.stop()
             activeChannel = ActiveAudioChannel.MUSIC
         },
@@ -99,13 +102,21 @@ class GlobalAudioController(
     val storyNarrationService: StoryNarrationService = StoryNarrationService(
         context = context,
         onWillStartPlayback = {
-            // Hard-stop music engine unconditionally (covers PLAYING, LOADING, BUFFERING, PAUSED)
             Log.d(TAG, "Narration channel taking audio ownership; stopping music channel unconditionally.")
             musicService.stop()
-            activeChannel = ActiveAudioChannel.NARRATION
+            if (activeChannel != ActiveAudioChannel.VISUAL_STORY) {
+                soundEffects.stopBackgroundMusic()
+                visualStoryEngine.onExternalAudioTookOwnership()
+                activeChannel = ActiveAudioChannel.NARRATION
+            }
         },
         onProgressPersist = onStoryProgressPersist,
         onTrackCompletedAutoNext = onStoryCompletedAutoNext
+    )
+
+    val visualStoryEngine: VisualStoryEngine = VisualStoryEngine(
+        globalAudioController = this,
+        soundEffects = soundEffects
     )
 
     private val _globalState = MutableStateFlow(GlobalAudioState())
@@ -122,8 +133,8 @@ class GlobalAudioController(
     }
 
     /**
-     * Plays any spoken/narrated audio track (Story, Balala Bhakti, Drushya Katha, Bhakti Seva, Temple History)
-     * cleanly from the requested index/position after stopping any previous story or song.
+     * Plays any spoken/narrated audio track (Story, Balala Bhakti, Bhakti Seva, Temple History)
+     * cleanly from the requested index/position after stopping any previous story, visual story, or song.
      */
     fun playNarrationTrack(
         track: AudioPlaybackTrack,
@@ -132,12 +143,28 @@ class GlobalAudioController(
     ) {
         globalSessionId++
         activeChannel = ActiveAudioChannel.NARRATION
+        soundEffects.stopBackgroundMusic()
+        visualStoryEngine.onExternalAudioTookOwnership()
         musicService.stop()
         storyNarrationService.playTrack(track, startSentenceIndex, startPositionMs)
     }
 
     /**
-     * Plays a devotional song via MediaPlayer (never TTS) after stopping any active story narration.
+     * Plays synchronized narration for Visual Stories (Drushya Kathalu) while allowing
+     * [VisualStoryEngine] to layer soft mood-matched ambient BGM & subtle temple chimes.
+     */
+    internal fun playVisualStoryNarration(
+        track: AudioPlaybackTrack,
+        startSceneIndex: Int = 0
+    ) {
+        globalSessionId++
+        activeChannel = ActiveAudioChannel.VISUAL_STORY
+        musicService.stop()
+        storyNarrationService.playTrack(track, startSceneIndex, 0L)
+    }
+
+    /**
+     * Plays a devotional song via MediaPlayer (never TTS) after stopping any active story narration or visual BGM.
      */
     fun playSong(
         song: DevotionalSong,
@@ -146,6 +173,8 @@ class GlobalAudioController(
     ) {
         globalSessionId++
         activeChannel = ActiveAudioChannel.MUSIC
+        soundEffects.stopBackgroundMusic()
+        visualStoryEngine.onExternalAudioTookOwnership()
         storyNarrationService.stop()
         musicService.playSong(song, queue, startPositionMs)
     }
@@ -153,18 +182,27 @@ class GlobalAudioController(
     fun togglePlayPause() {
         when (activeChannel) {
             ActiveAudioChannel.MUSIC -> musicService.togglePlayPause()
+            ActiveAudioChannel.VISUAL_STORY -> visualStoryEngine.togglePlayPause()
             ActiveAudioChannel.NARRATION -> storyNarrationService.togglePlayPause()
             ActiveAudioChannel.NONE -> Unit
         }
     }
 
     fun pauseAll() {
-        storyNarrationService.pause()
+        if (activeChannel == ActiveAudioChannel.VISUAL_STORY) {
+            visualStoryEngine.pause()
+        } else {
+            storyNarrationService.pause()
+            soundEffects.pauseBackgroundMusic()
+        }
         musicService.pause()
     }
 
     fun stopAll() {
         globalSessionId++
+        visualStoryEngine.onExternalAudioTookOwnership()
+        soundEffects.stopBackgroundMusic()
+        soundEffects.stopSfx()
         storyNarrationService.stop()
         musicService.stop()
         activeChannel = ActiveAudioChannel.NONE
@@ -172,6 +210,8 @@ class GlobalAudioController(
 
     fun release() {
         stopAll()
+        visualStoryEngine.release()
+        soundEffects.release()
         musicService.release()
         storyNarrationService.release()
         scope.cancel()
@@ -212,7 +252,8 @@ class GlobalAudioController(
                 }
             }
 
-            ActiveAudioChannel.NARRATION -> {
+            ActiveAudioChannel.NARRATION,
+            ActiveAudioChannel.VISUAL_STORY -> {
                 val track = narration.currentTrack
                 if (track == null) {
                     GlobalAudioState(sessionId = globalSessionId)
@@ -227,7 +268,7 @@ class GlobalAudioController(
                     }
                     GlobalAudioState(
                         activeAudioId = track.id,
-                        activeChannel = ActiveAudioChannel.NARRATION,
+                        activeChannel = activeChannel,
                         itemType = track.itemType,
                         titleTelugu = track.titleTelugu,
                         subtitleTelugu = track.subtitleTelugu,

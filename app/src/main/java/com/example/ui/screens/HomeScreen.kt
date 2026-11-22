@@ -81,6 +81,8 @@ import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.model.Story
 import com.example.service.LocalAppStrings
+import com.example.ui.components.DevotionalGuideSection
+import com.example.ui.components.DevotionalToolsSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TempleCard
 import com.example.ui.theme.BrightGold
@@ -93,15 +95,6 @@ import com.example.ui.theme.TempleGold
 import com.example.ui.theme.TempleMaroonDark
 import com.example.viewmodel.DivyaKathaluViewModel
 import java.util.Calendar
-
-private data class QuickModuleItem(
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val accent: Color,
-    val route: AppRoute,
-    val testTag: String
-)
 
 @Composable
 fun HomeScreen(
@@ -140,24 +133,6 @@ fun HomeScreen(
     }
 
     val isTelugu = selectedLanguage == AppLanguage.TELUGU
-    val quickModules = remember(strings, isTelugu) {
-        listOf(
-            QuickModuleItem(strings.kidsModeLabel, if (isTelugu) "12 బాలల కథలు" else "12 Kids Stories", Icons.Default.ChildCare, Color(0xFF00838F), AppRoute.KidsMode, "quick_kids_mode"),
-            QuickModuleItem(strings.animatedStoriesLabel, if (isTelugu) "10 దృశ్య కథలు" else "10 Visual Stories", Icons.Default.Movie, Color(0xFFC62828), AppRoute.DrushyaKathaluList, "quick_animated_stories"),
-            QuickModuleItem(if (isTelugu) "భక్తి సేవలు" else "Bhakti Sevalu", if (isTelugu) "12 సేవా విధానాలు" else "12 Sacred Sevas", Icons.Default.VolunteerActivism, Color(0xFF6A1B9A), AppRoute.BhaktiSevaluList, "quick_bhakti_sevalu"),
-            QuickModuleItem(if (isTelugu) "దేవతా చిత్రాలు" else "Deity Gallery", if (isTelugu) "9 దేవతల గ్యాలరీ" else "9 Sacred Deities", Icons.Default.PhotoLibrary, Color(0xFFB71C1C), AppRoute.DeityGallery(), "quick_deity_gallery"),
-            QuickModuleItem(strings.templeExplorerLabel, if (isTelugu) "31 పుణ్యక్షేత్రాలు" else "31 Sacred Temples", Icons.Default.AccountBalance, Color(0xFF283593), AppRoute.TempleExplorer, "quick_temples"),
-            QuickModuleItem(strings.wallpapersLabel, if (isTelugu) "12 HD వాల్‌పేపర్లు" else "12 HD Wallpapers", Icons.Default.Wallpaper, Color(0xFF8E24AA), AppRoute.Wallpapers, "quick_wallpapers"),
-            QuickModuleItem(strings.navSongs, if (isTelugu) "18 భక్తి గీతాలు" else "18 Devotional Songs", Icons.Default.MusicNote, Color(0xFFEF6C00), AppRoute.Songs, "quick_songs"),
-            QuickModuleItem(strings.dailyPoojaLabel, if (isTelugu) "నిత్య పూజ & హారతి" else "Pooja & Aarti", Icons.Default.LocalFireDepartment, Color(0xFFD84315), AppRoute.DailyPooja, "quick_daily_pooja"),
-            QuickModuleItem(strings.japamalaLabel, if (isTelugu) "108 మంత్ర జపమాల" else "108 Mantra Counter", Icons.Default.SelfImprovement, Color(0xFFAD1457), AppRoute.Japamala, "quick_japamala"),
-            QuickModuleItem(strings.panchangamLabel, strings.festivalCalendarLabel, Icons.Default.CalendarMonth, Color(0xFF00695C), AppRoute.Panchangam, "quick_panchangam"),
-            QuickModuleItem(strings.quizzesLabel, if (isTelugu) "భక్తి క్విజ్" else "Devotional Quiz", Icons.Default.Quiz, Color(0xFF2E7D32), AppRoute.Quizzes, "quick_quizzes"),
-            QuickModuleItem(if (isTelugu) "ప్రార్థన డైరీ" else "Prayer Journal", if (isTelugu) "వ్యక్తిగత ప్రార్థనలు" else "Daily Reflections", Icons.Default.EditNote, Color(0xFF5D4037), AppRoute.PrayerJournal, "quick_prayer_journal"),
-            QuickModuleItem(if (isTelugu) "వ్రతాల ట్రాకర్" else "Vratham Tracker", if (isTelugu) "వ్రతాలు & పూజలు" else "Fasting & Vows", Icons.Default.EventAvailable, Color(0xFF00796B), AppRoute.VrathamTracker, "quick_vratham_tracker"),
-            QuickModuleItem(strings.aiAssistantLabel, if (isTelugu) "భక్తి సహాయకుడు" else "Spiritual Guide", Icons.Default.AutoAwesome, Color(0xFF4527A0), AppRoute.AiAssistant, "quick_ai_assistant")
-        )
-    }
 
     val preferredDeity = settings.preferredDeityKey.takeUnless { it.isBlank() || it == "all" }.orEmpty()
     val personalizedStories = remember(preferredDeity) {
@@ -580,47 +555,21 @@ fun HomeScreen(
             }
         }
 
-        // 5. Devotional Modules Hub
+        // 5. Devotional Tools Hub — Same-Screen "See All" Expandable Grid (All 15 Tools)
         item {
-            SectionHeader(titleTelugu = strings.devotionalModulesTitle)
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(quickModules) { mod ->
-                    TempleCard(
-                        modifier = Modifier
-                            .width(136.dp)
-                            .testTag(mod.testTag),
-                        onClick = { viewModel.navigateTo(mod.route) },
-                        contentPadding = PaddingValues(14.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = mod.accent.copy(alpha = 0.14f),
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(mod.icon, contentDescription = mod.title, tint = mod.accent)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = mod.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = mod.subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            DevotionalToolsSection(
+                strings = strings,
+                isTelugu = isTelugu,
+                onToolClick = { route -> viewModel.navigateTo(route) }
+            )
+        }
+
+        // 5G. Devotional Guide — Same-Screen "See All" Expandable List (All 10 Guides)
+        item {
+            DevotionalGuideSection(
+                isTelugu = isTelugu,
+                onGuideClick = { route -> viewModel.navigateTo(route) }
+            )
         }
 
         // 5A. Bhakthi — Complete Devotional Collection + Prominent See All

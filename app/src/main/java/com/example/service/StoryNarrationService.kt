@@ -18,6 +18,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
+import com.example.data.SongLibrary
 import com.example.model.AppLanguage
 import com.example.model.AudioPlaybackTrack
 import kotlinx.coroutines.CoroutineScope
@@ -134,6 +135,12 @@ class StoryNarrationService(
 
     private var pendingTrackRequest: PendingTtsRequest? = null
     private var noisyReceiverRegistered = false
+    private var ttsSentenceDurationsMs: List<Long> = emptyList()
+    private var ttsSentenceStartMs: Long = 0L
+
+    /** Optional synchronized callbacks used by VisualStoryEngine */
+    var onSentenceChangedListener: ((trackId: String, sentenceIndex: Int) -> Unit)? = null
+    var onTrackFinishedListener: ((trackId: String) -> Unit)? = null
 
     private val _state = MutableStateFlow(StoryNarrationState())
     val state: StateFlow<StoryNarrationState> = _state.asStateFlow()
@@ -216,24 +223,37 @@ class StoryNarrationService(
 
                     val nextIndex = parsed.second + 1
                     if (nextIndex < track.sentences.size) {
-                        _state.update { it.copy(currentSentenceIndex = nextIndex) }
-                        onProgressPersist(track, nextIndex, 0L, 0L, cur.playbackSpeed)
-                        scheduleNextSentence(parsed.first, delayMs = 260L)
+                        val nextOffsetMs = sentenceStartOffsetMs(nextIndex)
+                        ttsSentenceStartMs = System.currentTimeMillis()
+                        _state.update {
+                            it.copy(
+                                currentSentenceIndex = nextIndex,
+                                currentPositionMs = nextOffsetMs
+                            )
+                        }
+                        onSentenceChangedListener?.invoke(track.id, nextIndex)
+                        onProgressPersist(track, nextIndex, nextOffsetMs, cur.durationMs, cur.playbackSpeed)
+                        scheduleNextSentence(parsed.first, delayMs = 240L)
                     } else if (cur.repeatEnabled) {
-                        _state.update { it.copy(currentSentenceIndex = 0) }
-                        scheduleNextSentence(parsed.first, delayMs = 400L)
+                        ttsSentenceStartMs = System.currentTimeMillis()
+                        _state.update { it.copy(currentSentenceIndex = 0, currentPositionMs = 0L) }
+                        onSentenceChangedListener?.invoke(track.id, 0)
+                        scheduleNextSentence(parsed.first, delayMs = 360L)
                     } else {
+                        stopRecordedProgressTicker()
                         stopTanpuraDrone()
                         _state.update {
                             it.copy(
                                 isPlaying = false,
                                 isPaused = false,
                                 playbackStatus = StoryPlaybackStatus.COMPLETED,
-                                currentSentenceIndex = 0
+                                currentSentenceIndex = 0,
+                                currentPositionMs = cur.durationMs
                             )
                         }
-                        onProgressPersist(track, track.sentences.size, 0L, 0L, cur.playbackSpeed)
-                        if (cur.autoNextEnabled) {
+                        onProgressPersist(track, track.sentences.size, cur.durationMs, cur.durationMs, cur.playbackSpeed)
+                        onTrackFinishedListener?.invoke(track.id)
+                        if (cur.autoNextEnabled && track.itemType != "drushya_katha") {
                             onTrackCompletedAutoNext(track)
                         }
                     }
@@ -300,14 +320,29 @@ class StoryNarrationService(
 
     private fun configureTtsForLanguage(language: AppLanguage): Boolean {
         val engine = tts ?: return false
-        val locale = Locale.forLanguageTag(language.localeTag)
-        val availability = try {
-            engine.isLanguageAvailable(locale)
+        val primaryLocale = Locale.forLanguageTag(language.localeTag)
+        val fallbackLocale = Locale(language.code)
+        val primaryAvail = try {
+            engine.isLanguageAvailable(primaryLocale)
         } catch (e: Exception) {
             Log.e(TAG, "isLanguageAvailable failed for ${language.localeTag}: ${e.message}")
             TextToSpeech.LANG_NOT_SUPPORTED
         }
-        val available = availability >= TextToSpeech.LANG_AVAILABLE
+        val fallbackAvail = if (primaryAvail >= TextToSpeech.LANG_AVAILABLE) {
+            primaryAvail
+        } else {
+            try {
+                engine.isLanguageAvailable(fallbackLocale)
+            } catch (_: Exception) {
+                TextToSpeech.LANG_NOT_SUPPORTED
+            }
+        }
+        val available = primaryAvail >= TextToSpeech.LANG_AVAILABLE || fallbackAvail >= TextToSpeech.LANG_AVAILABLE
+        val resolvedLocale = when {
+            primaryAvail >= TextToSpeech.LANG_AVAILABLE -> primaryLocale
+            fallbackAvail >= TextToSpeech.LANG_AVAILABLE -> fallbackLocale
+            else -> Locale.getDefault()
+        }
 
         val voices = try {
             engine.voices?.filter { v ->
@@ -318,17 +353,21 @@ class StoryNarrationService(
         }
         activeLanguageVoices = voices
 
-        if (available) {
-            engine.language = locale
+        try {
+            engine.language = resolvedLocale
             engine.setSpeechRate(_state.value.playbackSpeed)
             engine.setPitch(1.0f)
-            applyVoiceGender(_state.value.selectedVoiceGender, locale)
+            if (available) {
+                applyVoiceGender(_state.value.selectedVoiceGender, resolvedLocale)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to set TTS locale $resolvedLocale: ${e.message}")
         }
 
         val statusMsg = if (available) {
             ""
         } else {
-            "${language.nativeName} (${language.localeTag}) voice data is not installed on this device. Install the ${language.englishName} TTS voice pack so narration does not fall back to another language."
+            "${language.nativeName} (${language.localeTag}) voice pack is not installed; using device narration voice. Tap Install Voice for natural Telugu."
         }
 
         _state.update {
@@ -442,8 +481,13 @@ class StoryNarrationService(
             return
         }
 
-        // Otherwise use language-matched TTS (never silently falling back to another language)
+        // Otherwise use language-matched TTS (with graceful device-locale fallback when te-IN pack is absent)
         val safeIdx = startSentenceIndex.coerceIn(0, track.sentences.lastIndex)
+        val speed = _state.value.playbackSpeed
+        ttsSentenceDurationsMs = computeSentenceDurationsMs(track.sentences, speed)
+        val estTotalMs = ttsSentenceDurationsMs.sum().coerceAtLeast(1_000L)
+        val initialPosMs = if (startPositionMs > 0L) startPositionMs.coerceIn(0L, estTotalMs) else sentenceStartOffsetMs(safeIdx)
+
         if (!_state.value.isEngineReady) {
             pendingTrackRequest = PendingTtsRequest(track, safeIdx, sessionId)
             _state.update {
@@ -457,8 +501,8 @@ class StoryNarrationService(
                     playbackStatus = StoryPlaybackStatus.LOADING,
                     activeLanguage = track.language,
                     currentSentenceIndex = safeIdx,
-                    currentPositionMs = 0L,
-                    durationMs = 0L,
+                    currentPositionMs = initialPosMs,
+                    durationMs = estTotalMs,
                     isLoading = true,
                     isBuffering = false,
                     isPlaying = false,
@@ -472,40 +516,53 @@ class StoryNarrationService(
         startLanguageTtsForSession(track, safeIdx, sessionId)
     }
 
+    private fun computeSentenceDurationsMs(sentences: List<String>, speed: Float): List<Long> {
+        val rate = speed.coerceIn(0.75f, 2.0f)
+        return sentences.map { text ->
+            val chars = text.trim().length.coerceAtLeast(12)
+            // ~12.5 Telugu/English characters per second at 1.0x narration pace
+            val rawMs = ((chars / 12.5f) * 1000f / rate).toLong()
+            rawMs.coerceIn(2_400L, 45_000L)
+        }
+    }
+
+    private fun sentenceStartOffsetMs(sentenceIndex: Int): Long {
+        if (ttsSentenceDurationsMs.isEmpty() || sentenceIndex <= 0) return 0L
+        val end = sentenceIndex.coerceAtMost(ttsSentenceDurationsMs.size)
+        var sum = 0L
+        for (i in 0 until end) {
+            sum += ttsSentenceDurationsMs[i]
+        }
+        return sum
+    }
+
+    private fun sentenceIndexForPositionMs(positionMs: Long): Int {
+        if (ttsSentenceDurationsMs.isEmpty()) return 0
+        var acc = 0L
+        for (i in ttsSentenceDurationsMs.indices) {
+            acc += ttsSentenceDurationsMs[i]
+            if (positionMs < acc) return i
+        }
+        return ttsSentenceDurationsMs.lastIndex
+    }
+
     private fun startLanguageTtsForSession(
         track: AudioPlaybackTrack,
         startSentenceIndex: Int,
         sessionId: Long
     ) {
         if (sessionId != activeSessionId) return
-        val langAvailable = configureTtsForLanguage(track.language)
-        if (!langAvailable) {
-            Log.w(TAG, "session=$sessionId: Requested TTS language ${track.language.localeTag} unavailable.")
-            _state.update {
-                it.copy(
-                    currentTrack = track,
-                    currentStoryId = track.storyId,
-                    currentEpisodeId = track.episodeId,
-                    currentAudioUrl = null,
-                    playbackSessionId = sessionId,
-                    audioMode = StoryAudioMode.LANGUAGE_TTS,
-                    playbackStatus = StoryPlaybackStatus.ERROR,
-                    currentSentenceIndex = startSentenceIndex.coerceIn(0, track.sentences.lastIndex),
-                    currentPositionMs = 0L,
-                    durationMs = 0L,
-                    isPlaying = false,
-                    isPaused = false,
-                    isLoading = false,
-                    isBuffering = false,
-                    errorMessage = "${track.language.nativeName} (${track.language.localeTag}) voice data is not installed on this device."
-                )
-            }
-            return
-        }
+        configureTtsForLanguage(track.language)
 
         requestAudioFocus()
         registerNoisyReceiver()
         val safeIdx = startSentenceIndex.coerceIn(0, track.sentences.lastIndex)
+        val speed = _state.value.playbackSpeed
+        ttsSentenceDurationsMs = computeSentenceDurationsMs(track.sentences, speed)
+        val totalMs = ttsSentenceDurationsMs.sum().coerceAtLeast(1_000L)
+        val startOffsetMs = sentenceStartOffsetMs(safeIdx)
+        ttsSentenceStartMs = System.currentTimeMillis()
+
         _state.update {
             it.copy(
                 currentTrack = track,
@@ -517,8 +574,8 @@ class StoryNarrationService(
                 playbackStatus = StoryPlaybackStatus.PLAYING,
                 activeLanguage = track.language,
                 currentSentenceIndex = safeIdx,
-                currentPositionMs = 0L,
-                durationMs = 0L,
+                currentPositionMs = startOffsetMs,
+                durationMs = totalMs,
                 isLoading = false,
                 isBuffering = false,
                 isPlaying = true,
@@ -527,10 +584,12 @@ class StoryNarrationService(
                 tanpuraEnabled = track.playTanpuraDrone || it.tanpuraEnabled
             )
         }
-        onProgressPersist(track, safeIdx, 0L, 0L, _state.value.playbackSpeed)
+        onSentenceChangedListener?.invoke(track.id, safeIdx)
+        onProgressPersist(track, safeIdx, startOffsetMs, totalMs, speed)
         if (_state.value.tanpuraEnabled) {
             startTanpuraDrone(track.droneFreqHz)
         }
+        startTtsProgressTicker(sessionId)
         speakCurrentSentence(sessionId)
     }
 
@@ -575,7 +634,19 @@ class StoryNarrationService(
                 val vol = _state.value.volume
                 setVolume(vol, vol)
 
-                if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+                val bundledRawResId = SongLibrary.resolveRawResIdFromUri(url)
+                if (bundledRawResId != null) {
+                    val afd = context.resources.openRawResourceFd(bundledRawResId)
+                        ?: throw IllegalStateException("Bundled story audio resource not found.")
+                    try {
+                        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    } finally {
+                        try {
+                            afd.close()
+                        } catch (_: Exception) {
+                        }
+                    }
+                } else if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
                     setDataSource(url)
                 } else {
                     setDataSource(context.applicationContext, Uri.parse(url))
@@ -727,11 +798,10 @@ class StoryNarrationService(
             activeSessionId++
             sentenceAdvanceJob?.cancel()
         }
-        if (!configureTtsForLanguage(language)) return
+        configureTtsForLanguage(language)
         onWillStartPlayback()
         requestAudioFocus()
         val engine = tts ?: return
-        engine.language = Locale.forLanguageTag(language.localeTag)
         engine.setSpeechRate(_state.value.playbackSpeed)
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, _state.value.volume)
@@ -779,12 +849,15 @@ class StoryNarrationService(
             }
             stopRecordedProgressTicker()
         } else {
+            stopRecordedProgressTicker()
             try {
                 tts?.stop()
             } catch (_: Exception) {
             }
             stopTanpuraDrone()
-            cur.currentTrack?.let { onProgressPersist(it, cur.currentSentenceIndex, 0L, 0L, cur.playbackSpeed) }
+            cur.currentTrack?.let {
+                onProgressPersist(it, cur.currentSentenceIndex, cur.currentPositionMs, cur.durationMs, cur.playbackSpeed)
+            }
             _state.update {
                 it.copy(
                     isPlaying = false,
@@ -833,12 +906,13 @@ class StoryNarrationService(
                 }
             }
         } else {
-            if (!cur.isEngineReady || !cur.isLanguageVoiceAvailable) {
-                playTrack(track, cur.currentSentenceIndex, 0L)
+            if (!cur.isEngineReady) {
+                playTrack(track, cur.currentSentenceIndex, cur.currentPositionMs)
                 return
             }
             val sessionId = ++activeSessionId
             sentenceAdvanceJob?.cancel()
+            ttsSentenceStartMs = System.currentTimeMillis()
             _state.update {
                 it.copy(
                     isPlaying = true,
@@ -851,6 +925,7 @@ class StoryNarrationService(
             if (cur.tanpuraEnabled) {
                 startTanpuraDrone(track.droneFreqHz)
             }
+            startTtsProgressTicker(sessionId)
             speakCurrentSentence(sessionId)
         }
     }
@@ -911,23 +986,37 @@ class StoryNarrationService(
             tts?.stop()
         } catch (_: Exception) {
         }
-        _state.update { it.copy(currentSentenceIndex = safeIdx, playbackSessionId = sessionId) }
-        onProgressPersist(track, safeIdx, cur.currentPositionMs, cur.durationMs, cur.playbackSpeed)
+        val offsetMs = sentenceStartOffsetMs(safeIdx)
+        ttsSentenceStartMs = System.currentTimeMillis()
+        _state.update {
+            it.copy(
+                currentSentenceIndex = safeIdx,
+                currentPositionMs = offsetMs,
+                playbackSessionId = sessionId
+            )
+        }
+        onSentenceChangedListener?.invoke(track.id, safeIdx)
+        onProgressPersist(track, safeIdx, offsetMs, cur.durationMs, cur.playbackSpeed)
         if (cur.isPlaying && cur.audioMode == StoryAudioMode.LANGUAGE_TTS) {
+            startTtsProgressTicker(sessionId)
             speakCurrentSentence(sessionId)
         }
     }
 
     fun seekToPositionMs(positionMs: Long) {
         val cur = _state.value
-        if (cur.audioMode != StoryAudioMode.RECORDED_AUDIO) return
-        val mp = recordedPlayer ?: return
         val clamped = if (cur.durationMs > 0L) positionMs.coerceIn(0L, cur.durationMs) else positionMs.coerceAtLeast(0L)
-        try {
-            mp.seekTo(clamped.toInt())
-            _state.update { it.copy(currentPositionMs = clamped) }
-            cur.currentTrack?.let { onProgressPersist(it, cur.currentSentenceIndex, clamped, cur.durationMs, cur.playbackSpeed) }
-        } catch (_: Exception) {
+        if (cur.audioMode == StoryAudioMode.RECORDED_AUDIO) {
+            val mp = recordedPlayer ?: return
+            try {
+                mp.seekTo(clamped.toInt())
+                _state.update { it.copy(currentPositionMs = clamped) }
+                cur.currentTrack?.let { onProgressPersist(it, cur.currentSentenceIndex, clamped, cur.durationMs, cur.playbackSpeed) }
+            } catch (_: Exception) {
+            }
+        } else if (cur.audioMode == StoryAudioMode.LANGUAGE_TTS) {
+            val targetIdx = sentenceIndexForPositionMs(clamped)
+            seekToSentence(targetIdx)
         }
     }
 
@@ -963,11 +1052,31 @@ class StoryNarrationService(
             } catch (_: Exception) {
             }
         }
-        _state.update { it.copy(playbackSpeed = clamped) }
+        val curTrack = _state.value.currentTrack
+        val recalculatedDur = if (_state.value.audioMode == StoryAudioMode.LANGUAGE_TTS && curTrack != null) {
+            ttsSentenceDurationsMs = computeSentenceDurationsMs(curTrack.sentences, clamped)
+            ttsSentenceDurationsMs.sum().coerceAtLeast(1_000L)
+        } else {
+            _state.value.durationMs
+        }
+        val recalculatedPos = if (_state.value.audioMode == StoryAudioMode.LANGUAGE_TTS && curTrack != null) {
+            sentenceStartOffsetMs(_state.value.currentSentenceIndex)
+        } else {
+            _state.value.currentPositionMs
+        }
+        _state.update {
+            it.copy(
+                playbackSpeed = clamped,
+                durationMs = recalculatedDur,
+                currentPositionMs = recalculatedPos
+            )
+        }
         if (_state.value.isPlaying && _state.value.audioMode == StoryAudioMode.LANGUAGE_TTS) {
             val sessionId = ++activeSessionId
             sentenceAdvanceJob?.cancel()
             tts?.stop()
+            ttsSentenceStartMs = System.currentTimeMillis()
+            startTtsProgressTicker(sessionId)
             speakCurrentSentence(sessionId)
         }
     }
@@ -1086,13 +1195,18 @@ class StoryNarrationService(
         val engine = tts
         val cur = _state.value
         val track = cur.currentTrack ?: return
-        if (engine == null || !cur.isEngineReady || !cur.isLanguageVoiceAvailable) {
-            handleTtsPlaybackError(sessionId, "TTS engine or ${track.language.localeTag} voice unavailable")
+        if (engine == null || !cur.isEngineReady) {
+            handleTtsPlaybackError(sessionId, "TTS engine unavailable")
             return
         }
         val sentence = track.sentences.getOrNull(cur.currentSentenceIndex) ?: return
 
-        engine.language = Locale.forLanguageTag(track.language.localeTag)
+        if (cur.isLanguageVoiceAvailable) {
+            try {
+                engine.language = Locale.forLanguageTag(track.language.localeTag)
+            } catch (_: Exception) {
+            }
+        }
         engine.setSpeechRate(cur.playbackSpeed)
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, cur.volume)
@@ -1101,6 +1215,25 @@ class StoryNarrationService(
         val status = engine.speak(sentence, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
         if (status != TextToSpeech.SUCCESS) {
             handleTtsPlaybackError(sessionId, "engine.speak returned status=$status")
+        }
+    }
+
+    private fun startTtsProgressTicker(sessionId: Long) {
+        stopRecordedProgressTicker()
+        progressJob = scope.launch {
+            while (isActive && sessionId == activeSessionId) {
+                val cur = _state.value
+                if (cur.isPlaying && cur.audioMode == StoryAudioMode.LANGUAGE_TTS && cur.durationMs > 0L) {
+                    val baseMs = sentenceStartOffsetMs(cur.currentSentenceIndex)
+                    val sentenceEst = ttsSentenceDurationsMs.getOrNull(cur.currentSentenceIndex) ?: 3_000L
+                    val elapsedInSentence = (System.currentTimeMillis() - ttsSentenceStartMs).coerceIn(0L, (sentenceEst - 200L).coerceAtLeast(0L))
+                    val estimatedPos = (baseMs + elapsedInSentence).coerceAtMost(cur.durationMs)
+                    if (estimatedPos != cur.currentPositionMs) {
+                        _state.update { it.copy(currentPositionMs = estimatedPos) }
+                    }
+                }
+                delay(350L)
+            }
         }
     }
 

@@ -12,6 +12,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,7 +63,12 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
@@ -76,6 +90,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +104,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -737,23 +754,57 @@ fun AnimatedStoryModeScreen(
 ) {
     val context = LocalContext.current
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
-    var isFullScreen by remember { mutableStateOf(false) }
-    BackHandler {
-        if (isFullScreen) isFullScreen = false else onBack()
-    }
-
+    val visualState by viewModel.visualStoryState.collectAsStateWithLifecycle()
     val stories = viewModel.repository.animatedStories
+
     val startIdx = remember(initialStoryId, stories) {
         if (initialStoryId.isNullOrBlank()) 0
         else stories.indexOfFirst { it.id == initialStoryId }.takeIf { it >= 0 } ?: 0
     }
     var selectedStoryIdx by remember(initialStoryId) { mutableIntStateOf(startIdx) }
-    var currentSceneIdx by remember(selectedStoryIdx) { mutableIntStateOf(0) }
+    val story = stories[selectedStoryIdx.coerceIn(0, stories.lastIndex)]
 
-    val story = stories[selectedStoryIdx]
+    LaunchedEffect(story.id) {
+        viewModel.visualStoryEngine.selectStory(story, autoPlay = false)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.visualStoryEngine.stop()
+        }
+    }
+
+    val isFullScreen = visualState.isFullScreen
+    BackHandler {
+        if (isFullScreen) {
+            viewModel.visualStoryEngine.setFullScreen(false)
+        } else {
+            viewModel.visualStoryEngine.stop()
+            onBack()
+        }
+    }
+
+    val currentSceneIdx = if (visualState.activeStory?.id == story.id) {
+        visualState.currentSceneIndex.coerceIn(0, story.scenes.lastIndex)
+    } else 0
     val scene = story.scenes[currentSceneIdx]
+    val isPlayingThisStory = visualState.activeStory?.id == story.id && visualState.isPlaying
+    val isCompletedThisStory = visualState.activeStory?.id == story.id && visualState.isCompleted
     val favKey = "drushya_${story.id}"
     val isFav = favorites.any { it.itemId == favKey }
+
+    // Smooth subtle Ken Burns slow zoom animation during active playback
+    val kenBurnsTransition = rememberInfiniteTransition(label = "visual_story_ken_burns")
+    val animatedScale by kenBurnsTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.09f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ken_burns_scale"
+    )
+    val activeScale = if (isPlayingThisStory) animatedScale else 1.0f
 
     Column(
         modifier = Modifier
@@ -764,7 +815,10 @@ fun AnimatedStoryModeScreen(
             DevotionalTopBar(
                 titleTelugu = story.titleTelugu,
                 subtitleTelugu = "${story.categoryTelugu} • దృశ్యం ${currentSceneIdx + 1}/${story.scenes.size}",
-                onBack = onBack,
+                onBack = {
+                    viewModel.visualStoryEngine.stop()
+                    onBack()
+                },
                 actions = {
                     IconButton(
                         onClick = {
@@ -789,7 +843,7 @@ fun AnimatedStoryModeScreen(
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "దృశ్య కథ: ${story.titleTelugu}\n${scene.titleTelugu}: ${scene.narrationTelugu}\n— దివ్య కథలు యాప్"
+                                    "దృశ్య కథ: ${story.titleTelugu}\n${scene.titleTelugu}: ${scene.narrationTelugu}\nనీతి: ${story.moralTelugu}\n— దివ్య కథలు యాప్"
                                 )
                             }
                             context.startActivity(Intent.createChooser(shareIntent, "షేర్ చేయండి"))
@@ -807,7 +861,10 @@ fun AnimatedStoryModeScreen(
                 itemsIndexed(stories) { idx, st ->
                     FilterChip(
                         selected = idx == selectedStoryIdx,
-                        onClick = { selectedStoryIdx = idx },
+                        onClick = {
+                            selectedStoryIdx = idx
+                            viewModel.visualStoryEngine.selectStory(st, autoPlay = false)
+                        },
                         label = { Text(st.titleTelugu, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = DeepMaroon,
@@ -830,7 +887,12 @@ fun AnimatedStoryModeScreen(
                 painter = painterResource(story.imageRes),
                 contentDescription = story.titleTelugu,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = activeScale
+                        scaleY = activeScale
+                    }
             )
             val tintBrush = when (scene.moodType) {
                 "twilight" -> Brush.verticalGradient(listOf(Color(0x881A237E), Color(0xDD1A0D0B)))
@@ -840,20 +902,84 @@ fun AnimatedStoryModeScreen(
             Box(modifier = Modifier.fillMaxSize().background(tintBrush))
             DivineParticlesOverlay(modifier = Modifier.fillMaxSize())
 
-            // Fullscreen button
-            IconButton(
-                onClick = { isFullScreen = !isFullScreen },
+            // Top Story Progress Bars + BGM / SFX / Fullscreen Controls
+            Column(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(10.dp)
-                    .size(48.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                    contentDescription = "పూర్తి స్క్రీన్",
-                    tint = BrightGold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    story.scenes.forEachIndexed { idx, _ ->
+                        val segFill = when {
+                            idx < currentSceneIdx || isCompletedThisStory -> 1f
+                            idx == currentSceneIdx -> if (isPlayingThisStory) visualState.sceneProgressFraction.coerceIn(0.08f, 1f) else 0.35f
+                            else -> 0f
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(SoftIvory.copy(alpha = 0.25f))
+                                .clickable { viewModel.visualStoryEngine.selectScene(idx) }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(segFill)
+                                    .height(4.dp)
+                                    .background(BrightGold)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { viewModel.visualStoryEngine.toggleBgm() },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("visual_story_bgm_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (visualState.bgmEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
+                            contentDescription = "నేపథ్య సంగీతం",
+                            tint = if (visualState.bgmEnabled) BrightGold else SoftIvory.copy(alpha = 0.55f)
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.visualStoryEngine.toggleSfx() },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("visual_story_sfx_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (visualState.sfxEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                            contentDescription = "ఆలయ గంట శబ్దాలు",
+                            tint = if (visualState.sfxEnabled) BrightGold else SoftIvory.copy(alpha = 0.55f)
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.visualStoryEngine.toggleFullScreen() },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("visual_story_fullscreen_toggle")
+                    ) {
+                        Icon(
+                            if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = "పూర్తి స్క్రీన్",
+                            tint = BrightGold
+                        )
+                    }
+                }
             }
 
             Column(
@@ -864,18 +990,62 @@ fun AnimatedStoryModeScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(shape = RoundedCornerShape(10.dp), color = BrightGold.copy(alpha = 0.25f)) {
-                    Text(
-                        text = scene.accentSubtitleTelugu,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = BrightGold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = BrightGold.copy(alpha = 0.25f)) {
+                        Text(
+                            text = scene.accentSubtitleTelugu,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BrightGold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.35f)) {
+                        Text(
+                            text = "${currentSceneIdx + 1} / ${story.scenes.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SoftIvory,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
-                AnimatedContent(targetState = scene, label = "scene_transition") { activeScene ->
+
+                AnimatedContent(
+                    targetState = scene,
+                    transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(250)) },
+                    label = "scene_transition"
+                ) { activeScene ->
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(activeScene.titleTelugu, style = MaterialTheme.typography.headlineSmall, color = SoftIvory)
                         Text(activeScene.narrationTelugu, style = MaterialTheme.typography.bodyLarge, color = SoftIvory.copy(alpha = 0.94f))
+                    }
+                }
+
+                // Moral Finale Banner on the final scene or completion
+                if (currentSceneIdx == story.scenes.lastIndex || isCompletedThisStory) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = BrightGold.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, BrightGold.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("visual_story_moral_banner")
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (isCompletedThisStory) "కథ పూర్తయింది • ముఖ్య నీతి" else "ముఖ్య నీతి",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = BrightGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = story.moralTelugu,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SoftIvory
+                            )
+                        }
                     }
                 }
 
@@ -885,7 +1055,7 @@ fun AnimatedStoryModeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
-                        onClick = { if (currentSceneIdx > 0) currentSceneIdx-- },
+                        onClick = { viewModel.visualStoryEngine.previousScene() },
                         enabled = currentSceneIdx > 0,
                         border = BorderStroke(1.dp, BrightGold),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = BrightGold)
@@ -893,25 +1063,39 @@ fun AnimatedStoryModeScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "మునుపటి దృశ్యం")
                     }
                     Button(
-                        onClick = { viewModel.playDrushyaKatha(story, currentSceneIdx) },
+                        onClick = {
+                            if (visualState.activeStory?.id == story.id) {
+                                viewModel.visualStoryEngine.togglePlayPause()
+                            } else {
+                                viewModel.playDrushyaKatha(story, currentSceneIdx)
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = BrightGold, contentColor = TempleMaroonDark),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("drushya_viewer_play_button")
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Icon(if (isPlayingThisStory) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
-                        Text("వినండి")
+                        Text(
+                            when {
+                                isPlayingThisStory -> "నిలుపు"
+                                isCompletedThisStory -> "మళ్ళీ చూడు"
+                                visualState.isPaused -> "కొనసాగించు"
+                                else -> "వినండి"
+                            }
+                        )
                     }
                     OutlinedButton(
                         onClick = { viewModel.playDrushyaKatha(story, 0) },
                         border = BorderStroke(1.dp, SoftIvory.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory),
+                        modifier = Modifier.testTag("visual_story_replay_button")
                     ) {
                         Icon(Icons.Default.Replay, contentDescription = "మొదటి నుండి వినండి")
                     }
                     OutlinedButton(
-                        onClick = { if (currentSceneIdx < story.scenes.lastIndex) currentSceneIdx++ },
+                        onClick = { viewModel.visualStoryEngine.nextScene() },
                         enabled = currentSceneIdx < story.scenes.lastIndex,
                         border = BorderStroke(1.dp, BrightGold),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = BrightGold)
@@ -927,7 +1111,12 @@ fun AnimatedStoryModeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
-                        onClick = { if (selectedStoryIdx > 0) selectedStoryIdx-- },
+                        onClick = {
+                            if (selectedStoryIdx > 0) {
+                                selectedStoryIdx--
+                                viewModel.visualStoryEngine.selectStory(stories[selectedStoryIdx], autoPlay = false)
+                            }
+                        },
                         enabled = selectedStoryIdx > 0,
                         border = BorderStroke(1.dp, SoftIvory.copy(alpha = 0.5f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory),
@@ -939,7 +1128,10 @@ fun AnimatedStoryModeScreen(
                     }
                     story.relatedStoryId?.let { relId ->
                         OutlinedButton(
-                            onClick = { viewModel.navigateTo(AppRoute.StoryDetail(relId)) },
+                            onClick = {
+                                viewModel.visualStoryEngine.stop()
+                                viewModel.navigateTo(AppRoute.StoryDetail(relId))
+                            },
                             border = BorderStroke(1.dp, BrightGold),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = BrightGold)
                         ) {
@@ -949,7 +1141,12 @@ fun AnimatedStoryModeScreen(
                         }
                     }
                     OutlinedButton(
-                        onClick = { if (selectedStoryIdx < stories.lastIndex) selectedStoryIdx++ },
+                        onClick = {
+                            if (selectedStoryIdx < stories.lastIndex) {
+                                selectedStoryIdx++
+                                viewModel.visualStoryEngine.selectStory(stories[selectedStoryIdx], autoPlay = false)
+                            }
+                        },
                         enabled = selectedStoryIdx < stories.lastIndex,
                         border = BorderStroke(1.dp, SoftIvory.copy(alpha = 0.5f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftIvory),

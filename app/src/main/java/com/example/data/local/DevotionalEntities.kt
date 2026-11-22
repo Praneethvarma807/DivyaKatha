@@ -234,4 +234,14 @@ data class UserSessionEntity(
     val refreshExpiresAt: Long = System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000
 )
 
+@Entity(tableName = "ai_chat_messages")
+data class AiChatMessageEntity(
+    @PrimaryKey val id: String,
+    val isUser: Boolean,
+    val text: String,
+    val languageCode: String = "te",
+    val timestampMillis: Long = System.currentTimeMillis()
+)
+
+
 

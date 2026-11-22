@@ -83,6 +83,7 @@ import com.example.service.ActiveAudioChannel
 import com.example.service.AppStrings
 import com.example.service.DevotionalNotificationHelper
 import com.example.service.LocalAppStrings
+import com.example.service.configureAppCheck
 import com.example.ui.components.AuthLoadingAnimation
 import com.example.ui.components.DevotionalBackground
 import com.example.ui.components.DiyaAnimation
@@ -134,6 +135,7 @@ import com.example.viewmodel.DivyaKathaluViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         DevotionalNotificationHelper.ensureChannel(this)
 

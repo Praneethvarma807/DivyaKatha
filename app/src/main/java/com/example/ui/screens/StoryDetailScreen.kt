@@ -32,19 +32,25 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -52,6 +58,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,6 +87,7 @@ import com.example.service.LocalAppStrings
 import com.example.ui.components.DevotionalTopBar
 import com.example.ui.components.TeluguVoiceMissingBanner
 import com.example.ui.components.TempleCard
+import com.example.ui.components.formatDurationMs
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.DeepMaroon
 import com.example.ui.theme.LocalDevotionalColors
@@ -429,6 +438,171 @@ fun StoryDetailScreen(
                 }
             }
 
+            // Inline Story Audio Player Card (Play/Pause/Resume/Stop, 0.75x-1.5x Speed, Progress & Seek, Auto-Next)
+            if (isThisEpisodeLoaded) {
+                item {
+                    val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f)
+                    val totalMs = narrationState.durationMs.coerceAtLeast(1L)
+                    val posMs = narrationState.currentPositionMs.coerceIn(0L, totalMs)
+                    val isTeluguUi = selectedLanguage == AppLanguage.TELUGU
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = TempleMaroonDark,
+                        border = BorderStroke(1.dp, BrightGold.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("story_inline_audio_player")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (narrationState.isLoading || narrationState.isBuffering) {
+                                        CircularProgressIndicator(color = BrightGold, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                    } else {
+                                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = BrightGold, modifier = Modifier.size(20.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = displayedEpisodeTitle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = SoftIvory,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = when {
+                                                narrationState.isLoading || narrationState.isBuffering -> if (isTeluguUi) "ఆడియో లోడ్ అవుతోంది..." else "Loading story audio..."
+                                                narrationState.isPlaying -> if (isTeluguUi) "వినబడుతోంది • ${narrationState.playbackSpeed}x" else "Playing • ${narrationState.playbackSpeed}x"
+                                                narrationState.isPaused -> if (isTeluguUi) "నిలిపివేయబడింది" else "Paused"
+                                                else -> displayedStoryTitle
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BrightGold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { viewModel.openFullScreenStoryPlayer(true) },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(Icons.Default.OpenInFull, contentDescription = "Open Full Player", tint = BrightGold, modifier = Modifier.size(18.dp))
+                                }
+                            }
+
+                            // Seekable Progress Slider + Current / Total Duration
+                            Slider(
+                                value = posMs.toFloat(),
+                                onValueChange = { viewModel.storyNarrationService.seekToPositionMs(it.toLong()) },
+                                valueRange = 0f..totalMs.toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = BrightGold,
+                                    activeTrackColor = BrightGold,
+                                    inactiveTrackColor = SoftIvory.copy(alpha = 0.25f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("story_inline_seek_slider")
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(formatDurationMs(posMs), style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
+                                Text(
+                                    "${narrationState.currentSentenceIndex + 1}/${(narrationState.currentTrack?.sentences?.size ?: 1).coerceAtLeast(1)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BrightGold
+                                )
+                                Text(formatDurationMs(totalMs), style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))
+                            }
+
+                            // Transport Buttons (Rewind, Play/Pause, Stop, Forward)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { viewModel.storyNarrationService.previousSentence() },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.FastRewind, contentDescription = strings.previousLabel, tint = SoftIvory)
+                                }
+                                Button(
+                                    onClick = { viewModel.storyNarrationService.togglePlayPause() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = BrightGold, contentColor = TempleMaroonDark),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.testTag("story_inline_play_pause_button")
+                                ) {
+                                    Icon(if (narrationState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (narrationState.isPlaying) strings.pauseLabel else if (narrationState.isPaused) strings.resumeLabel else strings.playLabel)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.storyNarrationService.stop() },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("story_inline_stop_button")
+                                ) {
+                                    Icon(Icons.Default.Stop, contentDescription = strings.stopLabel, tint = SoftIvory)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.storyNarrationService.nextSentence() },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.FastForward, contentDescription = strings.nextLabel, tint = SoftIvory)
+                                }
+                            }
+
+                            // Playback Speed Chips (0.75x, 1x, 1.25x, 1.5x) + Auto-Next
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                items(speeds) { sp ->
+                                    val label = if (sp == 1.0f) "1x" else "${sp}x"
+                                    FilterChip(
+                                        selected = narrationState.playbackSpeed == sp,
+                                        onClick = { viewModel.setNarrationSpeed(sp) },
+                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = BrightGold,
+                                            selectedLabelColor = TempleMaroonDark,
+                                            labelColor = SoftIvory
+                                        )
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = narrationState.autoNextEnabled,
+                                        onClick = { viewModel.storyNarrationService.toggleAutoNext() },
+                                        label = { Text(if (isTeluguUi) "ఆటో-తదుపరి" else "Auto-Next", style = MaterialTheme.typography.labelSmall) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = SaffronOrange,
+                                            selectedLabelColor = SoftIvory,
+                                            labelColor = SoftIvory
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Chapter Selector
             if (story.chapters.size > 1) {
                 item {
@@ -604,11 +778,20 @@ fun StoryDetailScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = "సూచన: ప్రత్యక్ష AI కథా వ్యాఖ్యానం ప్రస్తుతం ఆఫ్‌లైన్ మోడ్‌లో అందుబాటులో లేదు (లైవ్ AI ప్రొవైడర్ కాన్ఫిగర్ చేయబడలేదు). అసలు కథా పాఠ్యం పూర్తిగా భద్రంగా ఉంది.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SaffronOrange
-                                )
+                                Spacer(Modifier.height(4.dp))
+                                Button(
+                                    onClick = { viewModel.askAboutStoryInAiChat(displayedStoryTitle, displayedEpisodeTitle) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("story_ask_firebase_ai_button")
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (selectedLanguage == AppLanguage.TELUGU) "Firebase AI లో లోతైన వివరణ అడగండి"
+                                        else "Ask Firebase AI Guide about this episode"
+                                    )
+                                }
                             }
                         }
                     }

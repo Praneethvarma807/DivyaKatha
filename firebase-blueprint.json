@@ -159,6 +159,19 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "subtitle", "category", "deity", "description", "featured", "active", "createdAt", "updatedAt"]
+    },
+    "AiChatDoc": {
+      "title": "AI Bhakti Chat Message",
+      "description": "User-owned devotional AI chat message synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "languageCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "languageCode", "createdAt"]
     }
   },
   "firestore": {
@@ -185,6 +198,10 @@
     "/users/{userId}/history/{historyId}": {
       "schema": { "$ref": "#/entities/UserHistoryDoc" },
       "description": "User-owned reading, audio, and spiritual activity history"
+    },
+    "/users/{userId}/ai_chats/{messageId}": {
+      "schema": { "$ref": "#/entities/AiChatDoc" },
+      "description": "User-owned AI Bhakti Assistant conversation messages"
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRoleDoc" },

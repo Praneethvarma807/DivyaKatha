@@ -25,9 +25,10 @@ import androidx.room.RoomDatabase
         DownloadedWallpaperEntity::class,
         RecentlyPlayedEntity::class,
         UserAccountEntity::class,
-        UserSessionEntity::class
+        UserSessionEntity::class,
+        AiChatMessageEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class DivyaKathaluDatabase : RoomDatabase() {

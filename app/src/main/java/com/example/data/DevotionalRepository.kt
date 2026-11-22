@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.data.local.AiChatMessageEntity
 import com.example.data.local.AudioProgressEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.DevotionalDao
@@ -45,7 +46,7 @@ class DevotionalRepository(private val dao: DevotionalDao) {
     val stories: List<Story> = StoryCatalogExpanded.allStories
     val balalaBhaktiStories: List<Story> = BalalaBhaktiCatalog.stories
     val kidsStories: List<Story> = stories.filter { it.isKidsFriendly }
-    val songs: List<DevotionalSong> = DevotionalExtrasCatalog.devotionalSongs
+    val songs: List<DevotionalSong> = SongLibrary.hydrateWithBundledAudio(DevotionalExtrasCatalog.devotionalSongs)
     val mantras: List<MantraItem> = DevotionalExtrasCatalog.mantras
     val poojaDeities: List<PoojaDeity> = DevotionalExtrasCatalog.poojaDeities
     val bhaktiSevalu: List<BhaktiSevaItem> = BhaktiSevaluCatalog.sevalu
@@ -130,6 +131,13 @@ class DevotionalRepository(private val dao: DevotionalDao) {
     val userSettings: Flow<UserSettingsEntity> = dao.observeSettings().map { it ?: UserSettingsEntity() }
     val prayerJournalEntries: Flow<List<PrayerJournalEntryEntity>> = dao.observePrayerJournalEntries()
     val vrathams: Flow<List<VrathamRecordEntity>> = dao.observeVrathams()
+    val aiChatMessages: Flow<List<AiChatMessageEntity>> = dao.observeAiChatMessages()
+
+    suspend fun getAiChatMessagesOnce(): List<AiChatMessageEntity> = dao.getAiChatMessagesOnce()
+
+    suspend fun saveAiChatMessage(entity: AiChatMessageEntity) = dao.upsertAiChatMessage(entity)
+
+    suspend fun clearAiChatMessages() = dao.clearAiChatMessages()
 
     suspend fun toggleFavorite(
         itemId: String,

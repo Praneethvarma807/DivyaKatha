@@ -37,21 +37,26 @@ import com.example.model.PanchangamData
 import com.example.model.Story
 import com.example.model.StoryEpisode
 import com.example.model.TempleItem
+import com.example.service.AiRateLimitException
 import com.example.service.AppStrings
 import com.example.service.AuthResult
 import com.example.service.AuthService
 import com.example.service.AuthenticatedUser
-import com.example.service.BhaktiAiRepository
+import com.example.service.DevotionalSoundEffects
+import com.example.service.FirebaseAIService
 import com.example.service.GlobalAudioController
 import com.example.service.GlobalAudioState
 import com.example.service.LanguageService
 import com.example.service.MusicPlaybackService
 import com.example.service.MusicPlayerState
-import com.example.service.SampleBhaktiAiRepository
 import com.example.service.StoryAudioMode
 import com.example.service.StoryNarrationService
 import com.example.service.StoryNarrationState
 import com.example.service.TeluguPanchangamEngine
+import com.example.service.VisualStoryEngine
+import com.example.service.VisualStoryUiState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -74,17 +79,21 @@ data class JapamalaUiState(
 )
 
 data class AiAssistantUiState(
-    val messages: List<AiChatMessage> = listOf(
-        AiChatMessage(
-            id = "welcome_msg",
-            isUser = false,
-            textTelugu = "నమస్కారం! నేను దివ్య భక్తి సహాయకుడిని. రామాయణం, భాగవతం, భగవద్గీత, హనుమాన్ చరిత్ర లేదా ధర్మ సందేహాలను తెలుగులో అడగండి.",
-            timestampMillis = System.currentTimeMillis(),
-            isSampleResponse = true
-        )
-    ),
+    val messages: List<AiChatMessage> = listOf(defaultWelcomeAiMessage()),
     val isLoading: Boolean = false,
+    val streamingText: String = "",
+    val errorMessage: String? = null,
+    val lastFailedPrompt: String? = null,
+    val isLiveAiEnabled: Boolean = true,
     val statusNoticeTelugu: String = ""
+)
+
+private fun defaultWelcomeAiMessage(): AiChatMessage = AiChatMessage(
+    id = "welcome_msg",
+    isUser = false,
+    textTelugu = "నమస్కారం! నేను దివ్య భక్తి సహాయకుడిని (Firebase AI). రామాయణం, భాగవతం, భగవద్గీత, హనుమాన్ చరిత్ర, మంత్రాలు లేదా ధర్మ సందేహాలను తెలుగులో లేదా English లో అడగండి.",
+    timestampMillis = System.currentTimeMillis(),
+    isSampleResponse = false
 )
 
 data class AuthUiState(
@@ -101,7 +110,8 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     private val database = DivyaKathaluDatabase.getInstance(application)
     val repository = DevotionalRepository(database.devotionalDao())
     val authService = AuthService(database.devotionalDao())
-    private val aiRepository: BhaktiAiRepository = SampleBhaktiAiRepository()
+    val aiService = FirebaseAIService(application)
+    private var activeAiJob: Job? = null
 
     val allBhakthiItems: List<BhakthiHubItem> by lazy {
         BhakthiSadhanaiCatalog.buildAllBhakthiItems(repository)
@@ -164,6 +174,12 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val storyNarrationService: StoryNarrationService
         get() = globalAudioController.storyNarrationService
 
+    val visualStoryEngine: VisualStoryEngine
+        get() = globalAudioController.visualStoryEngine
+
+    val soundEffects: DevotionalSoundEffects
+        get() = globalAudioController.soundEffects
+
     // Convenience alias strictly for story/mantra narration callers (never used for songs)
     val ttsEngine: StoryNarrationService
         get() = globalAudioController.storyNarrationService
@@ -172,6 +188,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val musicState: StateFlow<MusicPlayerState> = musicService.state
     val storyNarrationState: StateFlow<StoryNarrationState> = storyNarrationService.state
     val ttsState: StateFlow<StoryNarrationState> = storyNarrationService.state
+    val visualStoryState: StateFlow<VisualStoryUiState> = visualStoryEngine.state
 
     // Navigation Backstack (auth-gated: restored to Home if valid session exists, otherwise Login)
     private val _backStack = MutableStateFlow<List<AppRoute>>(listOf(AppRoute.Login()))
@@ -273,9 +290,12 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     private val _japamalaState = MutableStateFlow(JapamalaUiState())
     val japamalaState: StateFlow<JapamalaUiState> = _japamalaState.asStateFlow()
 
-    // AI Bhakti Assistant state
+    // AI Bhakti Assistant state (backed by Firebase AI Logic + Room/Firestore history)
     private val _aiState = MutableStateFlow(
-        AiAssistantUiState(statusNoticeTelugu = aiRepository.statusNoticeTelugu)
+        AiAssistantUiState(
+            isLiveAiEnabled = aiService.isLiveAiEnabled,
+            statusNoticeTelugu = aiService.statusNoticeTelugu
+        )
     )
     val aiState: StateFlow<AiAssistantUiState> = _aiState.asStateFlow()
 
@@ -314,6 +334,23 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                     storyNarrationService.setPlaybackSpeed(settings.ttsSpeed)
                     storyNarrationService.setVoiceGender(settings.ttsVoiceGender)
                 }
+            }
+        }
+
+        // Restore persistent AI chat conversation history from Room
+        viewModelScope.launch {
+            val saved = repository.getAiChatMessagesOnce()
+            if (saved.isNotEmpty()) {
+                val restored = saved.map { entity ->
+                    AiChatMessage(
+                        id = entity.id,
+                        isUser = entity.isUser,
+                        textTelugu = entity.textContent,
+                        timestampMillis = entity.timestampMillis,
+                        isSampleResponse = false
+                    )
+                }
+                _aiState.update { it.copy(messages = listOf(defaultWelcomeAiMessage()) + restored) }
             }
         }
     }
@@ -712,26 +749,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun playDrushyaKatha(story: AnimatedStory, startSceneIndex: Int = 0) {
-        val sentences = story.scenes.map { scene ->
-            "${scene.titleTelugu}. ${scene.narrationTelugu}"
-        } + listOfNotNull(story.moralTelugu.takeIf { it.isNotBlank() })
-        val track = AudioPlaybackTrack(
-            id = "drushya_${story.id}",
-            itemType = "drushya_katha",
-            titleTelugu = story.titleTelugu,
-            subtitleTelugu = "దృశ్య కథ • ${story.categoryTelugu}",
-            sentences = sentences.ifEmpty { listOf(story.titleTelugu) },
-            imageRes = story.imageRes,
-            storyId = story.id,
-            episodeId = "scene_${startSceneIndex + 1}",
-            episodeNumber = startSceneIndex + 1,
-            language = AppLanguage.TELUGU,
-            playTanpuraDrone = false
-        )
-        globalAudioController.playNarrationTrack(
-            track = track,
-            startSentenceIndex = startSceneIndex.coerceIn(0, track.sentences.lastIndex)
-        )
+        visualStoryEngine.play(story, startSceneIndex)
         viewModelScope.launch {
             repository.recordRecentlyPlayed(
                 itemId = story.id,
@@ -1131,33 +1149,147 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         _panchangam.value = TeluguPanchangamEngine.calculate(_selectedDateMillis.value, _selectedCity.value)
     }
 
-    // AI Bhakti Assistant
+    // AI Bhakti Assistant (Real Firebase AI Logic — Gemini streaming + Room/Firestore persistence)
     fun askBhaktiAssistant(questionText: String, speakReply: Boolean = false) {
         val trimmed = questionText.trim()
         if (trimmed.isEmpty() || _aiState.value.isLoading) return
 
+        val priorHistory = _aiState.value.messages
         val userMsg = AiChatMessage(
             id = "u_${System.currentTimeMillis()}",
             isUser = true,
             textTelugu = trimmed,
-            timestampMillis = System.currentTimeMillis()
+            timestampMillis = System.currentTimeMillis(),
+            isSampleResponse = false
         )
-        _aiState.update { it.copy(messages = it.messages + userMsg, isLoading = true) }
-
-        viewModelScope.launch {
-            val result = aiRepository.askQuestionTelugu(trimmed)
-            val botMsg = AiChatMessage(
-                id = "a_${System.currentTimeMillis()}",
-                isUser = false,
-                textTelugu = result.answerTelugu,
-                timestampMillis = System.currentTimeMillis(),
-                isSampleResponse = result.isSampleResponse
+        val lang = selectedLanguage.value
+        _aiState.update {
+            it.copy(
+                messages = it.messages + userMsg,
+                isLoading = true,
+                streamingText = "",
+                errorMessage = null,
+                lastFailedPrompt = null
             )
-            _aiState.update { it.copy(messages = it.messages + botMsg, isLoading = false) }
-            if (speakReply) {
-                storyNarrationService.speakSingleMantra(result.answerTelugu.replace("[నమూనా సమాధానం — Sample Response]", ""))
+        }
+
+        activeAiJob?.cancel()
+        activeAiJob = viewModelScope.launch {
+            repository.saveAiChatMessage(userMsg.id, isUser = true, textContent = trimmed, languageCode = lang.code)
+            aiService.syncMessageToFirestoreIfSignedIn(userMsg, lang.code)
+
+            val accumulated = StringBuilder()
+            try {
+                aiService.streamDevotionalAnswer(
+                    question = trimmed,
+                    history = priorHistory,
+                    preferredLanguage = lang
+                ).collect { chunk ->
+                    accumulated.append(chunk)
+                    _aiState.update { it.copy(streamingText = accumulated.toString()) }
+                }
+
+                val finalAnswer = accumulated.toString().trim()
+                if (finalAnswer.isEmpty()) {
+                    throw IllegalStateException("AI returned an empty response. Please try again.")
+                }
+
+                val botMsg = AiChatMessage(
+                    id = "a_${System.currentTimeMillis()}",
+                    isUser = false,
+                    textTelugu = finalAnswer,
+                    timestampMillis = System.currentTimeMillis(),
+                    isSampleResponse = false
+                )
+                repository.saveAiChatMessage(botMsg.id, isUser = false, textContent = finalAnswer, languageCode = lang.code)
+                aiService.syncMessageToFirestoreIfSignedIn(botMsg, lang.code)
+
+                _aiState.update {
+                    it.copy(
+                        messages = it.messages + botMsg,
+                        isLoading = false,
+                        streamingText = "",
+                        errorMessage = null,
+                        lastFailedPrompt = null
+                    )
+                }
+                if (speakReply) {
+                    storyNarrationService.speakSingleMantra(finalAnswer, lang)
+                }
+            } catch (ce: CancellationException) {
+                _aiState.update { it.copy(isLoading = false, streamingText = "") }
+                throw ce
+            } catch (rle: AiRateLimitException) {
+                _aiState.update {
+                    it.copy(
+                        isLoading = false,
+                        streamingText = "",
+                        errorMessage = rle.message,
+                        lastFailedPrompt = trimmed
+                    )
+                }
+            } catch (e: Exception) {
+                val friendlyError = when {
+                    e.message?.contains("timeout", ignoreCase = true) == true ->
+                        "AI స్పందన ఆలస్యమైంది. దయచేసి మళ్ళీ ప్రయత్నించండి. (Request timed out — please retry.)"
+                    e.message?.contains("Unable to resolve host", ignoreCase = true) == true ||
+                        e.message?.contains("network", ignoreCase = true) == true ->
+                        "ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి. (Check internet connection and retry.)"
+                    else ->
+                        "Firebase AI సేవ తాత్కాలికంగా అందుబాటులో లేదు: ${e.localizedMessage ?: "Unknown error"}"
+                }
+                _aiState.update {
+                    it.copy(
+                        isLoading = false,
+                        streamingText = "",
+                        errorMessage = friendlyError,
+                        lastFailedPrompt = trimmed
+                    )
+                }
             }
         }
+    }
+
+    fun retryLastAiQuestion() {
+        val prompt = _aiState.value.lastFailedPrompt ?: return
+        _aiState.update { it.copy(errorMessage = null, lastFailedPrompt = null) }
+        askBhaktiAssistant(prompt, speakReply = false)
+    }
+
+    fun clearAiError() {
+        _aiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun startNewAiChat() {
+        activeAiJob?.cancel()
+        _aiState.value = AiAssistantUiState(
+            messages = listOf(defaultWelcomeAiMessage()),
+            isLoading = false,
+            streamingText = "",
+            errorMessage = null,
+            lastFailedPrompt = null,
+            isLiveAiEnabled = aiService.isLiveAiEnabled,
+            statusNoticeTelugu = aiService.statusNoticeTelugu
+        )
+    }
+
+    fun clearAiChatHistory() {
+        activeAiJob?.cancel()
+        startNewAiChat()
+        viewModelScope.launch {
+            repository.clearAiChatMessages()
+            aiService.clearFirestoreChatHistoryIfSignedIn()
+        }
+    }
+
+    fun askAboutStoryInAiChat(storyTitle: String, episodeTitle: String) {
+        navigateTo(AppRoute.AiAssistant)
+        val prompt = if (selectedLanguage.value == AppLanguage.TELUGU) {
+            "\"$storyTitle - $episodeTitle\" యొక్క ఆధ్యాత్మిక అర్థం మరియు ముఖ్య నీతిని తెలుగులో వివరించండి."
+        } else {
+            "Please explain the spiritual significance and moral lesson of \"$storyTitle - $episodeTitle\" clearly."
+        }
+        askBhaktiAssistant(prompt, speakReply = false)
     }
 
     // Quiz

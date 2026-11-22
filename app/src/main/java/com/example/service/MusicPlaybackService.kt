@@ -11,6 +11,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import com.example.data.SongLibrary
 import com.example.model.DevotionalSong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -188,7 +189,19 @@ class MusicPlaybackService(
                 val vol = _state.value.volume
                 setVolume(vol, vol)
 
-                if (source.startsWith("http://", ignoreCase = true) || source.startsWith("https://", ignoreCase = true)) {
+                val bundledRawResId = SongLibrary.resolveRawResIdFromUri(source)
+                if (bundledRawResId != null) {
+                    val afd = context.resources.openRawResourceFd(bundledRawResId)
+                        ?: throw IllegalStateException("Bundled devotional audio resource not found.")
+                    try {
+                        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    } finally {
+                        try {
+                            afd.close()
+                        } catch (_: Exception) {
+                        }
+                    }
+                } else if (source.startsWith("http://", ignoreCase = true) || source.startsWith("https://", ignoreCase = true)) {
                     setDataSource(source)
                 } else {
                     setDataSource(context.applicationContext, Uri.parse(source))

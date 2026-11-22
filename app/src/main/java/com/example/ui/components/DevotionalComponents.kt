@@ -431,7 +431,7 @@ fun MiniAudioPlayerBar(
     val strings = LocalAppStrings.current
     val track = ttsState.currentTrack ?: return
     val progress = when {
-        ttsState.audioMode == StoryAudioMode.RECORDED_AUDIO && ttsState.durationMs > 0L ->
+        ttsState.durationMs > 0L ->
             (ttsState.currentPositionMs.toFloat() / ttsState.durationMs.toFloat()).coerceIn(0f, 1f)
         track.sentences.isNotEmpty() ->
             (ttsState.currentSentenceIndex + 1).toFloat() / track.sentences.size.toFloat()
@@ -477,7 +477,7 @@ fun MiniAudioPlayerBar(
                     val subtitle = when {
                         ttsState.errorMessage != null -> ttsState.errorMessage
                         ttsState.isLoading || ttsState.isBuffering -> strings.storyAudioBuffering
-                        ttsState.audioMode == StoryAudioMode.RECORDED_AUDIO && ttsState.durationMs > 0L ->
+                        ttsState.durationMs > 0L ->
                             "${track.subtitleTelugu} • ${formatDurationMs(ttsState.currentPositionMs)}/${formatDurationMs(ttsState.durationMs)}"
                         else -> "${track.subtitleTelugu} • ${ttsState.currentSentenceIndex + 1}/${track.sentences.size}"
                     }
@@ -722,8 +722,8 @@ fun FullScreenAudioPlayerOverlay(
 
             Spacer(Modifier.height(12.dp))
 
-            // Seek Slider: Millisecond seek for recorded audio, sentence seek for narration TTS
-            if (ttsState.audioMode == StoryAudioMode.RECORDED_AUDIO && ttsState.durationMs > 0L) {
+            // Seek Slider: Millisecond seek with mm:ss / mm:ss in both recorded audio and narration TTS modes
+            if (ttsState.durationMs > 0L) {
                 Slider(
                     value = ttsState.currentPositionMs.toFloat().coerceIn(0f, ttsState.durationMs.toFloat()),
                     onValueChange = { onSeekMs(it.toLong()) },
@@ -739,6 +739,17 @@ fun FullScreenAudioPlayerOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(formatDurationMs(ttsState.currentPositionMs), style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.75f))
+                    Text(
+                        text = if (ttsState.sleepTimerRemainingSec > 0) {
+                            val m = ttsState.sleepTimerRemainingSec / 60
+                            val s = ttsState.sleepTimerRemainingSec % 60
+                            "%02d:%02d".format(m, s)
+                        } else {
+                            "${ttsState.currentSentenceIndex + 1} / ${track.sentences.size.coerceAtLeast(1)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BrightGold
+                    )
                     Text(formatDurationMs(ttsState.durationMs), style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.75f))
                 }
             } else {
