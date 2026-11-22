@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
@@ -498,8 +499,11 @@ fun GlobalSearchScreen(
 @Composable
 fun FavoritesScreen(
     viewModel: DivyaKathaluViewModel,
+    onBack: () -> Unit = { viewModel.navigateBack() },
     modifier: Modifier = Modifier
 ) {
+    BackHandler(onBack = onBack)
+
     val strings = LocalAppStrings.current
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     var selectedFilter by remember { mutableStateOf("all") }
@@ -528,13 +532,21 @@ fun FavoritesScreen(
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 8.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("favorites_back_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backLabel, tint = BrightGold)
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(strings.favoritesTitle, style = MaterialTheme.typography.headlineMedium, color = BrightGold)
                     Text(strings.favoritesSubtitle, style = MaterialTheme.typography.labelSmall, color = SoftIvory.copy(alpha = 0.85f))

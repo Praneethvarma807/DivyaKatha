@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -69,7 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -78,11 +78,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -111,7 +113,7 @@ import kotlin.math.sin
 @Composable
 fun DevotionalBackground(modifier: Modifier = Modifier) {
     val infinite = rememberInfiniteTransition(label = "devotional_bg")
-    val mandalaAngle by infinite.animateFloat(
+    val mandalaAngleState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -120,7 +122,7 @@ fun DevotionalBackground(modifier: Modifier = Modifier) {
         ),
         label = "mandala_rotation"
     )
-    val particlePhase by infinite.animateFloat(
+    val particlePhaseState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -129,7 +131,7 @@ fun DevotionalBackground(modifier: Modifier = Modifier) {
         ),
         label = "golden_particles"
     )
-    val rayPulse by infinite.animateFloat(
+    val rayPulseState = infinite.animateFloat(
         initialValue = 0.08f,
         targetValue = 0.22f,
         animationSpec = infiniteRepeatable(
@@ -138,6 +140,17 @@ fun DevotionalBackground(modifier: Modifier = Modifier) {
         ),
         label = "divine_rays"
     )
+    val bgScrimBrush = remember {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to DivineIndigoDeep.copy(alpha = 0.86f),
+                0.28f to DivineIndigo.copy(alpha = 0.68f),
+                0.52f to DivineIndigo.copy(alpha = 0.56f),
+                0.78f to DivineIndigoDeep.copy(alpha = 0.88f),
+                1.0f to DivineIndigoDeep.copy(alpha = 0.96f)
+            )
+        )
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Temple sunrise sacred artwork
@@ -152,21 +165,14 @@ fun DevotionalBackground(modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to DivineIndigoDeep.copy(alpha = 0.86f),
-                            0.28f to DivineIndigo.copy(alpha = 0.68f),
-                            0.52f to DivineIndigo.copy(alpha = 0.56f),
-                            0.78f to DivineIndigoDeep.copy(alpha = 0.88f),
-                            1.0f to DivineIndigoDeep.copy(alpha = 0.96f)
-                        )
-                    )
-                )
+                .background(bgScrimBrush)
         )
 
-        // 3. Animated sacred mandala, soft divine rays & floating golden particles
+        // 3. Animated sacred mandala, soft divine rays & floating golden particles (draw-phase only)
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val mandalaAngle = mandalaAngleState.value
+            val particlePhase = particlePhaseState.value
+            val rayPulse = rayPulseState.value
             val center = Offset(size.width * 0.5f, size.height * 0.19f)
             val maxRadius = size.minDimension * 0.44f
 
@@ -253,7 +259,7 @@ fun DevotionalBackground(modifier: Modifier = Modifier) {
 @Composable
 fun LotusAnimation(modifier: Modifier = Modifier) {
     val infinite = rememberInfiniteTransition(label = "lotus_petals")
-    val drift by infinite.animateFloat(
+    val driftState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -262,8 +268,10 @@ fun LotusAnimation(modifier: Modifier = Modifier) {
         ),
         label = "petal_drift"
     )
+    val petalPath = remember { Path() }
 
     Canvas(modifier = modifier.fillMaxSize()) {
+        val drift = driftState.value
         val petalCount = 7
         for (i in 0 until petalCount) {
             val seedX = ((i * 37 + 11) % 90 + 5) / 100f
@@ -276,22 +284,21 @@ fun LotusAnimation(modifier: Modifier = Modifier) {
             val petalH = petalW * 1.75f
 
             rotate(degrees = rot, pivot = Offset(x, y)) {
-                val path = Path().apply {
-                    moveTo(x, y - petalH * 0.5f)
-                    cubicTo(
-                        x + petalW * 0.85f, y - petalH * 0.15f,
-                        x + petalW * 0.65f, y + petalH * 0.42f,
-                        x, y + petalH * 0.5f
-                    )
-                    cubicTo(
-                        x - petalW * 0.65f, y + petalH * 0.42f,
-                        x - petalW * 0.85f, y - petalH * 0.15f,
-                        x, y - petalH * 0.5f
-                    )
-                    close()
-                }
+                petalPath.reset()
+                petalPath.moveTo(x, y - petalH * 0.5f)
+                petalPath.cubicTo(
+                    x + petalW * 0.85f, y - petalH * 0.15f,
+                    x + petalW * 0.65f, y + petalH * 0.42f,
+                    x, y + petalH * 0.5f
+                )
+                petalPath.cubicTo(
+                    x - petalW * 0.65f, y + petalH * 0.42f,
+                    x - petalW * 0.85f, y - petalH * 0.15f,
+                    x, y - petalH * 0.5f
+                )
+                petalPath.close()
                 drawPath(
-                    path = path,
+                    path = petalPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
                             AuthWarmIvory.copy(alpha = alpha),
@@ -317,7 +324,7 @@ fun DiyaAnimation(
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "diya_flame")
-    val auraScale by infinite.animateFloat(
+    val auraScaleState = infinite.animateFloat(
         initialValue = 0.94f,
         targetValue = 1.07f,
         animationSpec = infiniteRepeatable(
@@ -326,7 +333,7 @@ fun DiyaAnimation(
         ),
         label = "diya_aura_scale"
     )
-    val flameFlicker by infinite.animateFloat(
+    val flameFlickerState = infinite.animateFloat(
         initialValue = 0.72f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
@@ -335,7 +342,7 @@ fun DiyaAnimation(
         ),
         label = "diya_flame_flicker"
     )
-    val swayX by infinite.animateFloat(
+    val swayXState = infinite.animateFloat(
         initialValue = -1.8f,
         targetValue = 1.8f,
         animationSpec = infiniteRepeatable(
@@ -351,9 +358,12 @@ fun DiyaAnimation(
             .testTag("diya_animation_emblem"),
         contentAlignment = Alignment.Center
     ) {
-        // Outer softly pulsing golden aura
+        // Outer softly pulsing golden aura (draw-phase read)
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val auraScale = auraScaleState.value
+            val flameFlicker = flameFlickerState.value
             val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val rad = (this.size.minDimension / 2f) * auraScale
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -362,9 +372,9 @@ fun DiyaAnimation(
                         Color.Transparent
                     ),
                     center = c,
-                    radius = (this.size.minDimension / 2f) * auraScale
+                    radius = rad
                 ),
-                radius = (this.size.minDimension / 2f) * auraScale,
+                radius = rad,
                 center = c
             )
         }
@@ -386,10 +396,13 @@ fun DiyaAnimation(
                 )
                 // Subtle natural flame flicker glow directly above the diya wick
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val swayX = swayXState.value
+                    val flameFlicker = flameFlickerState.value
                     val wickCenter = Offset(
                         x = this.size.width * 0.5f + swayX.dp.toPx(),
                         y = this.size.height * 0.42f
                     )
+                    val flameRadius = this.size.minDimension * 0.28f * (0.9f + 0.15f * flameFlicker)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
@@ -398,9 +411,9 @@ fun DiyaAnimation(
                                 Color.Transparent
                             ),
                             center = wickCenter,
-                            radius = this.size.minDimension * 0.28f * (0.9f + 0.15f * flameFlicker)
+                            radius = flameRadius
                         ),
-                        radius = this.size.minDimension * 0.28f * (0.9f + 0.15f * flameFlicker),
+                        radius = flameRadius,
                         center = wickCenter
                     )
                 }
@@ -418,7 +431,7 @@ fun SacredStorybookEmblem(
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "storybook_glow")
-    val glowPulse by infinite.animateFloat(
+    val glowPulseState = infinite.animateFloat(
         initialValue = 0.85f,
         targetValue = 1.08f,
         animationSpec = infiniteRepeatable(
@@ -435,7 +448,9 @@ fun SacredStorybookEmblem(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val glowPulse = glowPulseState.value
             val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val rad = (this.size.minDimension / 2f) * glowPulse
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -444,9 +459,9 @@ fun SacredStorybookEmblem(
                         Color.Transparent
                     ),
                     center = c,
-                    radius = (this.size.minDimension / 2f) * glowPulse
+                    radius = rad
                 ),
-                radius = (this.size.minDimension / 2f) * glowPulse,
+                radius = rad,
                 center = c
             )
         }
@@ -673,6 +688,9 @@ fun AuthInput(
     placeholder: String = "",
     leadingIcon: ImageVector,
     keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Next,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    enabled: Boolean = true,
     isPassword: Boolean = false,
     passwordVisible: Boolean = false,
     onTogglePasswordVisibility: (() -> Unit)? = null,
@@ -681,21 +699,22 @@ fun AuthInput(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
-    var visible by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(staggerIndex == 0) }
     LaunchedEffect(Unit) {
         if (staggerIndex > 0) {
-            delay((staggerIndex * 55L).coerceAtMost(320L))
+            delay((staggerIndex * 32L).coerceAtMost(160L))
         }
         visible = true
     }
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { 18 }
+        enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { 12 }
     ) {
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
+            enabled = enabled,
             label = { Text(label) },
             placeholder = if (placeholder.isNotBlank()) {
                 { Text(placeholder, color = AuthMutedInk.copy(alpha = 0.65f)) }
@@ -729,7 +748,11 @@ fun AuthInput(
                 VisualTransformation.None
             },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboardType,
+                imeAction = imeAction
+            ),
+            keyboardActions = keyboardActions,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = DivineIndigo,
@@ -766,13 +789,13 @@ fun AuthShimmerPrimaryButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.97f else 1.0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "cta_press_scale"
     )
     val infinite = rememberInfiniteTransition(label = "cta_shimmer")
-    val shimmerOffset by infinite.animateFloat(
+    val shimmerOffsetState = infinite.animateFloat(
         initialValue = -0.4f,
         targetValue = 1.4f,
         animationSpec = infiniteRepeatable(
@@ -782,10 +805,12 @@ fun AuthShimmerPrimaryButton(
         label = "shimmer_sweep"
     )
 
-    val containerBrush = if (isSuccess) {
-        Brush.horizontalGradient(listOf(Color(0xFF1B5E20), Color(0xFF2E7D32)))
-    } else {
-        Brush.horizontalGradient(listOf(DivineIndigo, DivineIndigoLight, DivineIndigo))
+    val containerBrush = remember(isSuccess) {
+        if (isSuccess) {
+            Brush.horizontalGradient(listOf(Color(0xFF1B5E20), Color(0xFF2E7D32)))
+        } else {
+            Brush.horizontalGradient(listOf(DivineIndigo, DivineIndigoLight, DivineIndigo))
+        }
     }
 
     Surface(
@@ -796,7 +821,11 @@ fun AuthShimmerPrimaryButton(
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
-            .scale(scale)
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
             .clip(RoundedCornerShape(16.dp))
             .background(containerBrush)
             .clickable(
@@ -808,10 +837,10 @@ fun AuthShimmerPrimaryButton(
             .testTag(testTag)
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            // Subtle golden shimmer sweep across the button
+            // Subtle golden shimmer sweep across the button (draw-phase read)
             if (!isLoading && !isSuccess) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val startX = size.width * shimmerOffset
+                    val startX = size.width * shimmerOffsetState.value
                     val bandW = size.width * 0.28f
                     drawRect(
                         brush = Brush.linearGradient(
@@ -873,7 +902,7 @@ fun GoogleLoginButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.98f else 1.0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "google_btn_scale"
@@ -893,7 +922,11 @@ fun GoogleLoginButton(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .scale(scale)
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
             .testTag(testTag)
     ) {
         if (isLoading) {
@@ -985,7 +1018,7 @@ fun AuthLoadingAnimation(
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "auth_loader")
-    val outerAngle by infinite.animateFloat(
+    val outerAngleState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -994,7 +1027,7 @@ fun AuthLoadingAnimation(
         ),
         label = "outer_spin"
     )
-    val innerAngle by infinite.animateFloat(
+    val innerAngleState = infinite.animateFloat(
         initialValue = 360f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
@@ -1008,7 +1041,7 @@ fun AuthLoadingAnimation(
         val strokeOuter = (this.size.minDimension * 0.11f).coerceAtLeast(2.dp.toPx())
         val strokeInner = (this.size.minDimension * 0.08f).coerceAtLeast(1.5.dp.toPx())
 
-        rotate(outerAngle) {
+        rotate(outerAngleState.value) {
             drawArc(
                 color = ringColor,
                 startAngle = 0f,
@@ -1018,7 +1051,7 @@ fun AuthLoadingAnimation(
             )
         }
         val pad = this.size.minDimension * 0.22f
-        rotate(innerAngle) {
+        rotate(innerAngleState.value) {
             drawArc(
                 color = AuthSaffron.copy(alpha = 0.85f),
                 startAngle = 45f,

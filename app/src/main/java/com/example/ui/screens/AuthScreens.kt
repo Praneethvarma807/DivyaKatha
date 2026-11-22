@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -52,10 +52,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -100,6 +104,8 @@ fun LoginScreen(
     }
 
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
@@ -115,6 +121,27 @@ fun LoginScreen(
 
     val googleConfigured = remember(context) {
         AuthService.isGoogleSignInConfigured(context)
+    }
+
+    val isBusy = authUiState.isLoading || isGoogleLoading || loginSucceeded
+
+    fun submitLogin() {
+        if (isBusy) return
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        viewModel.loginUser(
+            identifier = identifier,
+            password = password,
+            rememberMe = rememberMe,
+            onLoginComplete = {
+                loginSucceeded = true
+                Toast.makeText(
+                    context,
+                    if (isTelugu) "లాగిన్ విజయవంతమైంది!" else "Signed in successfully!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
     }
 
     AuthLayout(
@@ -139,7 +166,9 @@ fun LoginScreen(
                     color = AuthWarmIvory.copy(alpha = 0.88f)
                 )
                 TextButton(
+                    enabled = !isBusy,
                     onClick = {
+                        keyboardController?.hide()
                         viewModel.clearAuthMessages()
                         viewModel.navigateTo(AppRoute.Register)
                     },
@@ -183,6 +212,9 @@ fun LoginScreen(
             placeholder = if (isTelugu) "name@email.com లేదా మొబైల్ నంబర్" else "name@email.com or mobile",
             leadingIcon = Icons.Default.Email,
             keyboardType = KeyboardType.Email,
+            imeAction = ImeAction.Next,
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            enabled = !isBusy,
             staggerIndex = 0,
             testTag = "login_identifier_input"
         )
@@ -199,6 +231,9 @@ fun LoginScreen(
             placeholder = if (isTelugu) "మీ పాస్‌వర్డ్ నమోదు చేయండి" else "Enter your password",
             leadingIcon = Icons.Default.Lock,
             keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done,
+            keyboardActions = KeyboardActions(onDone = { submitLogin() }),
+            enabled = !isBusy,
             isPassword = true,
             passwordVisible = showPassword,
             onTogglePasswordVisibility = { showPassword = !showPassword },
@@ -217,11 +252,12 @@ fun LoginScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clickable { rememberMe = !rememberMe }
+                    .clickable(enabled = !isBusy) { rememberMe = !rememberMe }
                     .testTag("login_remember_me")
             ) {
                 Checkbox(
                     checked = rememberMe,
+                    enabled = !isBusy,
                     onCheckedChange = { rememberMe = it },
                     colors = CheckboxDefaults.colors(
                         checkedColor = DivineIndigo,
@@ -236,7 +272,9 @@ fun LoginScreen(
             }
 
             TextButton(
+                enabled = !isBusy,
                 onClick = {
+                    keyboardController?.hide()
                     viewModel.clearAuthMessages()
                     viewModel.navigateTo(AppRoute.ForgotPassword(identifier.trim()))
                 },
@@ -261,22 +299,8 @@ fun LoginScreen(
             },
             isLoading = authUiState.isLoading,
             isSuccess = loginSucceeded,
-            enabled = !authUiState.isLoading && !isGoogleLoading,
-            onClick = {
-                viewModel.loginUser(
-                    identifier = identifier,
-                    password = password,
-                    rememberMe = rememberMe,
-                    onLoginComplete = {
-                        loginSucceeded = true
-                        Toast.makeText(
-                            context,
-                            if (isTelugu) "లాగిన్ విజయవంతమైంది!" else "Signed in successfully!",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                )
-            },
+            enabled = !isBusy,
+            onClick = { submitLogin() },
             testTag = "login_submit_button"
         )
 
@@ -288,8 +312,11 @@ fun LoginScreen(
             GoogleLoginButton(
                 text = if (isTelugu) "Google తో కొనసాగండి" else "Continue with Google",
                 isLoading = isGoogleLoading,
-                enabled = !authUiState.isLoading && !loginSucceeded,
+                enabled = !isBusy,
                 onClick = {
+                    if (isBusy) return@GoogleLoginButton
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
                     viewModel.clearAuthMessages()
                     isGoogleLoading = true
                     scope.launch {
@@ -301,7 +328,7 @@ fun LoginScreen(
                         isGoogleLoading = false
                         result.onSuccess { (uid, name, email) ->
                             loginSucceeded = true
-                            delay(240L)
+                            delay(180L)
                             viewModel.completeGoogleSignIn(uid, name, email) {
                                 Toast.makeText(
                                     context,
@@ -310,6 +337,7 @@ fun LoginScreen(
                                 ).show()
                             }
                         }.onFailure { err ->
+                            loginSucceeded = false
                             if (err !is GetCredentialCancellationException) {
                                 viewModel.setAuthError(
                                     telugu = "Google లాగిన్ విఫలమైంది: ${err.localizedMessage ?: "మళ్ళీ ప్రయత్నించండి"}",
@@ -333,6 +361,8 @@ fun RegisterScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
@@ -341,7 +371,6 @@ fun RegisterScreen(
 
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
-    var mobileNumber by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -353,6 +382,28 @@ fun RegisterScreen(
     val strength = remember(password) { AuthService.evaluatePasswordStrength(password) }
     val googleConfigured = remember(context) {
         AuthService.isGoogleSignInConfigured(context)
+    }
+    val isBusy = authUiState.isLoading || isGoogleLoading || registeredSuccess
+
+    fun submitRegister() {
+        if (isBusy) return
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        viewModel.registerUser(
+            fullName = fullName,
+            email = email,
+            password = password,
+            confirmPassword = confirmPassword,
+            acceptedTerms = acceptedTerms,
+            onRegistrationComplete = {
+                registeredSuccess = true
+                Toast.makeText(
+                    context,
+                    if (isTelugu) "ఖాతా నమోదు పూర్తయింది! దివ్య కథలకు స్వాగతం." else "Account created! Welcome to Divya Kathalu.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
     }
 
     AuthLayout(
@@ -377,9 +428,11 @@ fun RegisterScreen(
                     color = AuthWarmIvory.copy(alpha = 0.88f)
                 )
                 TextButton(
+                    enabled = !isBusy,
                     onClick = {
+                        keyboardController?.hide()
                         viewModel.clearAuthMessages()
-                        viewModel.navigateTo(AppRoute.Login())
+                        viewModel.navigateToLoginRoot()
                     },
                     modifier = Modifier.testTag("register_go_login_button")
                 ) {
@@ -403,6 +456,9 @@ fun RegisterScreen(
             label = if (isTelugu) "పూర్తి పేరు" else "Full Name",
             placeholder = if (isTelugu) "మీ పూర్తి పేరు" else "Enter your full name",
             leadingIcon = Icons.Default.Person,
+            imeAction = ImeAction.Next,
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            enabled = !isBusy,
             staggerIndex = 0,
             testTag = "register_name_input"
         )
@@ -415,20 +471,11 @@ fun RegisterScreen(
             placeholder = "name@email.com",
             leadingIcon = Icons.Default.Email,
             keyboardType = KeyboardType.Email,
+            imeAction = ImeAction.Next,
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            enabled = !isBusy,
             staggerIndex = 1,
             testTag = "register_email_input"
-        )
-        Spacer(Modifier.height(10.dp))
-
-        AuthInput(
-            value = mobileNumber,
-            onValueChange = { mobileNumber = it; viewModel.clearAuthMessages() },
-            label = if (isTelugu) "మొబైల్ నంబర్ (ఐచ్ఛికం)" else "Mobile Number (Optional)",
-            placeholder = if (isTelugu) "10 అంకెల నంబర్ (ఐచ్ఛికం)" else "10-digit mobile (optional)",
-            leadingIcon = Icons.Default.Phone,
-            keyboardType = KeyboardType.Phone,
-            staggerIndex = 2,
-            testTag = "register_mobile_input"
         )
         Spacer(Modifier.height(10.dp))
 
@@ -439,11 +486,14 @@ fun RegisterScreen(
             placeholder = if (isTelugu) "కనీసం 8 అక్షరాలు & ఒక అంకె" else "Min 8 chars with letter & number",
             leadingIcon = Icons.Default.Lock,
             keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Next,
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            enabled = !isBusy,
             isPassword = true,
             passwordVisible = showPassword,
             onTogglePasswordVisibility = { showPassword = !showPassword },
             passwordToggleTestTag = "register_password_toggle",
-            staggerIndex = 3,
+            staggerIndex = 2,
             testTag = "register_password_input"
         )
 
@@ -486,6 +536,9 @@ fun RegisterScreen(
             placeholder = if (isTelugu) "పాస్‌వర్డ్ మళ్ళీ నమోదు చేయండి" else "Re-enter your password",
             leadingIcon = Icons.Default.Key,
             keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done,
+            keyboardActions = KeyboardActions(onDone = { submitRegister() }),
+            enabled = !isBusy,
             isPassword = true,
             passwordVisible = showConfirmPassword,
             onTogglePasswordVisibility = { showConfirmPassword = !showConfirmPassword },
@@ -500,11 +553,12 @@ fun RegisterScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { acceptedTerms = !acceptedTerms }
+                .clickable(enabled = !isBusy) { acceptedTerms = !acceptedTerms }
                 .testTag("register_terms_checkbox")
         ) {
             Checkbox(
                 checked = acceptedTerms,
+                enabled = !isBusy,
                 onCheckedChange = { acceptedTerms = it },
                 colors = CheckboxDefaults.colors(
                     checkedColor = DivineIndigo,
@@ -530,26 +584,8 @@ fun RegisterScreen(
             },
             isLoading = authUiState.isLoading,
             isSuccess = registeredSuccess,
-            enabled = !authUiState.isLoading && !isGoogleLoading,
-            onClick = {
-                viewModel.registerUser(
-                    fullName = fullName,
-                    email = email,
-                    mobileNumber = mobileNumber,
-                    password = password,
-                    confirmPassword = confirmPassword,
-                    acceptedTerms = acceptedTerms,
-                    onSuccessRedirectToLogin = { registeredEmail ->
-                        registeredSuccess = true
-                        Toast.makeText(
-                            context,
-                            if (isTelugu) "ఖాతా నమోదు పూర్తయింది! ఇప్పుడు సైన్ ఇన్ చేయండి." else "Account created! Please sign in.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        viewModel.navigateTo(AppRoute.Login(prefilledIdentifier = registeredEmail))
-                    }
-                )
-            },
+            enabled = !isBusy,
+            onClick = { submitRegister() },
             testTag = "register_submit_button"
         )
 
@@ -561,8 +597,11 @@ fun RegisterScreen(
             GoogleLoginButton(
                 text = if (isTelugu) "Google తో కొనసాగండి" else "Continue with Google",
                 isLoading = isGoogleLoading,
-                enabled = !authUiState.isLoading && !registeredSuccess,
+                enabled = !isBusy,
                 onClick = {
+                    if (isBusy) return@GoogleLoginButton
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
                     viewModel.clearAuthMessages()
                     isGoogleLoading = true
                     scope.launch {
@@ -574,7 +613,7 @@ fun RegisterScreen(
                         isGoogleLoading = false
                         result.onSuccess { (uid, name, gEmail) ->
                             registeredSuccess = true
-                            delay(240L)
+                            delay(180L)
                             viewModel.completeGoogleSignIn(uid, name, gEmail) {
                                 Toast.makeText(
                                     context,
@@ -583,6 +622,7 @@ fun RegisterScreen(
                                 ).show()
                             }
                         }.onFailure { err ->
+                            registeredSuccess = false
                             if (err !is GetCredentialCancellationException) {
                                 viewModel.setAuthError(
                                     telugu = "Google నమోదు విఫలమైంది: ${err.localizedMessage ?: "మళ్ళీ ప్రయత్నించండి"}",
@@ -607,6 +647,8 @@ fun ForgotPasswordScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val authUiState by viewModel.authUiState.collectAsStateWithLifecycle()
     val isTelugu = selectedLanguage == AppLanguage.TELUGU
@@ -615,6 +657,29 @@ fun ForgotPasswordScreen(
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var resetSucceeded by remember { mutableStateOf(false) }
+
+    val isBusy = authUiState.isLoading || resetSucceeded
+
+    fun submitReset() {
+        if (isBusy) return
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        viewModel.resetPassword(
+            identifier = identifier,
+            newPassword = newPassword,
+            confirmPassword = confirmPassword,
+            onSuccessRedirectToLogin = { id ->
+                resetSucceeded = true
+                Toast.makeText(
+                    context,
+                    if (isTelugu) "పాస్‌వర్డ్ మార్చబడింది! ఇప్పుడు సైన్ ఇన్ చేయండి." else "Password updated! Please sign in.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                viewModel.navigateToLoginRoot(prefilledIdentifier = id)
+            }
+        )
+    }
 
     AuthLayout(
         title = if (isTelugu) "పాస్‌వర్డ్ పునరుద్ధరణ" else "Reset Password",
@@ -628,7 +693,13 @@ fun ForgotPasswordScreen(
         screenTestTag = "forgot_password_screen",
         heroEmblem = { DiyaAnimation(size = 94.dp) },
         bottomFooter = {
-            TextButton(onClick = onBack) {
+            TextButton(
+                enabled = !isBusy,
+                onClick = {
+                    keyboardController?.hide()
+                    onBack()
+                }
+            ) {
                 Text(
                     text = if (isTelugu) "లాగిన్‌కు తిరిగి వెళ్ళండి" else "Back to Sign In",
                     color = AuthTempleGold,
@@ -648,6 +719,9 @@ fun ForgotPasswordScreen(
             label = if (isTelugu) "నమోదైన ఇమెయిల్ లేదా మొబైల్" else "Registered Email or Mobile",
             leadingIcon = Icons.Default.Email,
             keyboardType = KeyboardType.Email,
+            imeAction = ImeAction.Next,
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            enabled = !isBusy,
             staggerIndex = 0,
             testTag = "forgot_identifier_input"
         )
@@ -659,6 +733,9 @@ fun ForgotPasswordScreen(
             label = if (isTelugu) "కొత్త పాస్‌వర్డ్" else "New Password",
             leadingIcon = Icons.Default.Lock,
             keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Next,
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            enabled = !isBusy,
             isPassword = true,
             passwordVisible = showPassword,
             onTogglePasswordVisibility = { showPassword = !showPassword },
@@ -673,6 +750,9 @@ fun ForgotPasswordScreen(
             label = if (isTelugu) "కొత్త పాస్‌వర్డ్ నిర్ధారించండి" else "Confirm New Password",
             leadingIcon = Icons.Default.Key,
             keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done,
+            keyboardActions = KeyboardActions(onDone = { submitReset() }),
+            enabled = !isBusy,
             isPassword = true,
             passwordVisible = showPassword,
             onTogglePasswordVisibility = { showPassword = !showPassword },
@@ -682,23 +762,15 @@ fun ForgotPasswordScreen(
         Spacer(Modifier.height(16.dp))
 
         AuthShimmerPrimaryButton(
-            text = if (isTelugu) "పాస్‌వర్డ్ మార్చండి" else "Reset Password",
-            isLoading = authUiState.isLoading,
-            onClick = {
-                viewModel.resetPassword(
-                    identifier = identifier,
-                    newPassword = newPassword,
-                    confirmPassword = confirmPassword,
-                    onSuccessRedirectToLogin = { id ->
-                        Toast.makeText(
-                            context,
-                            if (isTelugu) "పాస్‌వర్డ్ మార్చబడింది! ఇప్పుడు సైన్ ఇన్ చేయండి." else "Password updated! Please sign in.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        viewModel.navigateTo(AppRoute.Login(prefilledIdentifier = id))
-                    }
-                )
+            text = when {
+                resetSucceeded -> if (isTelugu) "పాస్‌వర్డ్ మార్చబడింది!" else "Password Updated!"
+                isTelugu -> "పాస్‌వర్డ్ మార్చండి"
+                else -> "Reset Password"
             },
+            isLoading = authUiState.isLoading,
+            isSuccess = resetSucceeded,
+            enabled = !isBusy,
+            onClick = { submitReset() },
             testTag = "forgot_reset_button"
         )
     }
@@ -904,10 +976,25 @@ fun AccountProfileScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        ProfileStatColumn(label = if (isTelugu) "ఇష్టమైనవి" else "Favorites", value = "${favorites.size}")
-                        ProfileStatColumn(label = if (isTelugu) "జప సెషన్లు" else "Japa", value = "${mantraSessions.size}")
-                        ProfileStatColumn(label = if (isTelugu) "ప్రార్థనలు" else "Journal", value = "${journalEntries.size}")
-                        ProfileStatColumn(label = if (isTelugu) "స్ట్రీక్" else "Streak", value = "${settings.readingStreakDays}d")
+                        ProfileStatColumn(
+                            label = if (isTelugu) "ఇష్టమైనవి" else "Favorites",
+                            value = "${favorites.size}",
+                            onClick = { viewModel.navigateTo(AppRoute.Favorites) }
+                        )
+                        ProfileStatColumn(
+                            label = if (isTelugu) "జప సెషన్లు" else "Japa",
+                            value = "${mantraSessions.size}",
+                            onClick = { viewModel.navigateTo(AppRoute.Japamala) }
+                        )
+                        ProfileStatColumn(
+                            label = if (isTelugu) "ప్రార్థనలు" else "Journal",
+                            value = "${journalEntries.size}",
+                            onClick = { viewModel.navigateTo(AppRoute.PrayerJournal) }
+                        )
+                        ProfileStatColumn(
+                            label = if (isTelugu) "స్ట్రీక్" else "Streak",
+                            value = "${settings.readingStreakDays}d"
+                        )
                     }
                 }
 
@@ -959,8 +1046,15 @@ fun AccountProfileScreen(
 }
 
 @Composable
-private fun ProfileStatColumn(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun ProfileStatColumn(
+    label: String,
+    value: String,
+    onClick: (() -> Unit)? = null
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp) else Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
         Text(value, style = MaterialTheme.typography.titleLarge, color = SaffronOrange, fontWeight = FontWeight.Bold)
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

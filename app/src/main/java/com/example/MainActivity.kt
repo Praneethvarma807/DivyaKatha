@@ -38,16 +38,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -62,12 +57,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -174,11 +171,13 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
     val isFullStoryPlayerOpen by viewModel.isFullScreenStoryPlayerOpen.collectAsStateWithLifecycle()
     val isFullMusicPlayerOpen by viewModel.isFullScreenMusicPlayerOpen.collectAsStateWithLifecycle()
 
-    // Re-check session validity/refresh whenever app resumes from background
+    // Re-check session validity on resume & pause offscreen visual story engine on background
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.verifyActiveSessionOrRedirect()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.verifyActiveSessionOrRedirect()
+                Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -231,35 +230,93 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
         viewModel.navigateBack()
     }
 
-    if (isSplashVisible) {
-        SplashScreen(onFinished = { viewModel.dismissSplash() })
-        return
+    val currentPhase = when {
+        isSplashVisible -> AppPhase.SPLASH
+        isAuthRestoring -> AppPhase.AUTH_RESTORING
+        currentUser == null || currentRoute is AppRoute.Login ||
+            currentRoute is AppRoute.Register ||
+            currentRoute is AppRoute.ForgotPassword -> AppPhase.AUTH
+        else -> AppPhase.MAIN
     }
 
-    // Prevent Login screen flash while restoring persisted session on launch
-    if (isAuthRestoring) {
-        AuthSessionRestoreView(
-            appTitle = strings.appTitle,
-            isTelugu = selectedLanguage == AppLanguage.TELUGU
-        )
-        return
-    }
+    AnimatedContent(
+        targetState = currentPhase,
+        transitionSpec = {
+            fadeIn(tween(300)) togetherWith fadeOut(tween(220))
+        },
+        label = "app_phase_transition"
+    ) { phase ->
+        when (phase) {
+            AppPhase.SPLASH -> {
+                SplashScreen(
+                    isTelugu = selectedLanguage == AppLanguage.TELUGU,
+                    isAuthRestoring = isAuthRestoring,
+                    onFinished = { viewModel.dismissSplash() }
+                )
+            }
 
-    // 5 Main Bottom Tabs: Home, Stories, Songs, Search, Favorites (strictly when authenticated)
-    val isMainTab = currentUser != null && (
-        currentRoute is AppRoute.Home ||
-            currentRoute is AppRoute.Stories ||
-            currentRoute is AppRoute.Songs ||
-            (currentRoute is AppRoute.Search && backStack.size == 1) ||
-            currentRoute is AppRoute.Favorites
-        )
+            AppPhase.AUTH_RESTORING -> {
+                AuthSessionRestoreView(
+                    appTitle = strings.appTitle,
+                    isTelugu = selectedLanguage == AppLanguage.TELUGU
+                )
+            }
+
+            AppPhase.AUTH -> {
+                val authTarget = when (currentRoute) {
+                    is AppRoute.Login, is AppRoute.Register, is AppRoute.ForgotPassword -> currentRoute
+                    else -> AppRoute.Login()
+                }
+                AnimatedContent(
+                    targetState = authTarget,
+                    transitionSpec = {
+                        val forward = (initialState is AppRoute.Login &&
+                            (targetState is AppRoute.Register || targetState is AppRoute.ForgotPassword))
+                        if (forward) {
+                            (slideInHorizontally(tween(320)) { it / 3 } + fadeIn(tween(280))) togetherWith
+                                (slideOutHorizontally(tween(260)) { -it / 4 } + fadeOut(tween(220)))
+                        } else {
+                            (slideInHorizontally(tween(320)) { -it / 3 } + fadeIn(tween(280))) togetherWith
+                                (slideOutHorizontally(tween(260)) { it / 4 } + fadeOut(tween(220)))
+                        }
+                    },
+                    label = "auth_route_transition"
+                ) { authRoute ->
+                    when (authRoute) {
+                        is AppRoute.Login -> LoginScreen(
+                            viewModel = viewModel,
+                            prefilledIdentifier = authRoute.prefilledIdentifier,
+                            showBackButton = currentUser != null,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.Register -> RegisterScreen(
+                            viewModel = viewModel,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        is AppRoute.ForgotPassword -> ForgotPasswordScreen(
+                            viewModel = viewModel,
+                            prefilledIdentifier = authRoute.prefilledIdentifier,
+                            onBack = { viewModel.navigateBack() }
+                        )
+                        else -> Unit
+                    }
+                }
+            }
+
+            AppPhase.MAIN -> {
+                // Exact 4 Bottom Navigation Tabs: Home, Stories, Songs, Bhakti 🙏 (strictly when authenticated)
+                val isMainTab = currentUser != null && (
+                    currentRoute is AppRoute.Home ||
+                        currentRoute is AppRoute.Stories ||
+                        currentRoute is AppRoute.Songs ||
+                        (currentRoute is AppRoute.BhakthiAll && backStack.size == 1)
+                    )
 
     val activeTab = when (currentRoute) {
         is AppRoute.Home -> BottomNavTab.HOME
         is AppRoute.Stories -> BottomNavTab.STORIES
         is AppRoute.Songs -> BottomNavTab.SONGS
-        is AppRoute.Search -> BottomNavTab.SEARCH
-        is AppRoute.Favorites -> BottomNavTab.FAVORITES
+        is AppRoute.BhakthiAll -> BottomNavTab.BHAKTI
         else -> BottomNavTab.HOME
     }
 
@@ -285,7 +342,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         NavigationRailItem(
                             selected = selected,
                             onClick = { viewModel.selectBottomTab(tab) },
-                            icon = { Icon(navIconFor(tab, selected), contentDescription = label) },
+                            icon = { NavTabIcon(tab = tab, selected = selected, contentDescription = label) },
                             label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.testTag("nav_tab_${tab.routeId}")
                         )
@@ -328,8 +385,9 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                                         selected = selected,
                                         onClick = { viewModel.selectBottomTab(tab) },
                                         icon = {
-                                            Icon(
-                                                imageVector = navIconFor(tab, selected),
+                                            NavTabIcon(
+                                                tab = tab,
+                                                selected = selected,
                                                 contentDescription = label
                                             )
                                         },
@@ -360,7 +418,14 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    when (val route = currentRoute) {
+                    var lastMainRoute by remember { mutableStateOf<AppRoute>(AppRoute.Home) }
+                    if (currentRoute !is AppRoute.Login &&
+                        currentRoute !is AppRoute.Register &&
+                        currentRoute !is AppRoute.ForgotPassword
+                    ) {
+                        lastMainRoute = currentRoute
+                    }
+                    when (val route = lastMainRoute) {
                         is AppRoute.Home -> HomeScreen(
                             viewModel = viewModel,
                             onOpenNotifications = {
@@ -400,10 +465,13 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         is AppRoute.Songs -> MusicStudioScreen(viewModel = viewModel)
                         is AppRoute.Search -> GlobalSearchScreen(
                             viewModel = viewModel,
-                            showBackButton = backStack.size > 1,
+                            showBackButton = true,
                             onBack = { viewModel.navigateBack() }
                         )
-                        is AppRoute.Favorites -> FavoritesScreen(viewModel = viewModel)
+                        is AppRoute.Favorites -> FavoritesScreen(
+                            viewModel = viewModel,
+                            onBack = { viewModel.navigateBack() }
+                        )
                         is AppRoute.Settings -> SettingsAndOfflineScreen(
                             viewModel = viewModel,
                             onBack = { viewModel.navigateBack() }
@@ -447,43 +515,10 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         is AppRoute.Quizzes -> QuizzesScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.PrayerJournal -> PrayerJournalScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
                         is AppRoute.VrathamTracker -> VrathamTrackerScreen(viewModel = viewModel, onBack = { viewModel.navigateBack() })
-                        is AppRoute.Login, is AppRoute.Register, is AppRoute.ForgotPassword -> {
-                            AnimatedContent(
-                                targetState = route,
-                                transitionSpec = {
-                                    val forward = (initialState is AppRoute.Login && (targetState is AppRoute.Register || targetState is AppRoute.ForgotPassword))
-                                    if (forward) {
-                                        (slideInHorizontally(tween(340)) { it / 3 } + fadeIn(tween(320))) togetherWith
-                                            (slideOutHorizontally(tween(280)) { -it / 4 } + fadeOut(tween(240)))
-                                    } else {
-                                        (slideInHorizontally(tween(340)) { -it / 3 } + fadeIn(tween(320))) togetherWith
-                                            (slideOutHorizontally(tween(280)) { it / 4 } + fadeOut(tween(240)))
-                                    }
-                                },
-                                label = "auth_route_transition"
-                            ) { authRoute ->
-                                when (authRoute) {
-                                    is AppRoute.Login -> LoginScreen(
-                                        viewModel = viewModel,
-                                        prefilledIdentifier = authRoute.prefilledIdentifier,
-                                        showBackButton = currentUser != null,
-                                        onBack = { viewModel.navigateBack() }
-                                    )
-                                    is AppRoute.Register -> RegisterScreen(
-                                        viewModel = viewModel,
-                                        onBack = { viewModel.navigateBack() }
-                                    )
-                                    is AppRoute.ForgotPassword -> ForgotPasswordScreen(
-                                        viewModel = viewModel,
-                                        prefilledIdentifier = authRoute.prefilledIdentifier,
-                                        onBack = { viewModel.navigateBack() }
-                                    )
-                                    else -> Unit
-                                }
-                            }
-                        }
+                        is AppRoute.Login, is AppRoute.Register, is AppRoute.ForgotPassword -> Unit
                         is AppRoute.BhakthiAll -> BhakthiAllScreen(
                             viewModel = viewModel,
+                            showBackButton = backStack.size > 1,
                             onBack = { viewModel.navigateBack() }
                         )
                         is AppRoute.BhakthiDetail -> BhakthiDetailScreen(
@@ -594,6 +629,16 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
             )
         }
     }
+            }
+        }
+    }
+}
+
+private enum class AppPhase {
+    SPLASH,
+    AUTH_RESTORING,
+    AUTH,
+    MAIN
 }
 
 @Composable
@@ -630,13 +675,36 @@ private fun AuthSessionRestoreView(
     }
 }
 
-private fun navIconFor(tab: BottomNavTab, selected: Boolean): ImageVector {
-    return when (tab) {
-        BottomNavTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
-        BottomNavTab.STORIES -> if (selected) Icons.Filled.AutoStories else Icons.Outlined.AutoStories
-        BottomNavTab.SONGS -> if (selected) Icons.Filled.MusicNote else Icons.Outlined.MusicNote
-        BottomNavTab.SEARCH -> if (selected) Icons.Filled.Search else Icons.Outlined.Search
-        BottomNavTab.FAVORITES -> if (selected) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
+@Composable
+private fun NavTabIcon(
+    tab: BottomNavTab,
+    selected: Boolean,
+    contentDescription: String
+) {
+    when (tab) {
+        BottomNavTab.HOME -> Icon(
+            imageVector = if (selected) Icons.Filled.Home else Icons.Outlined.Home,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(24.dp)
+        )
+        BottomNavTab.STORIES -> Icon(
+            imageVector = if (selected) Icons.Filled.AutoStories else Icons.Outlined.AutoStories,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(24.dp)
+        )
+        BottomNavTab.SONGS -> Icon(
+            imageVector = if (selected) Icons.Filled.MusicNote else Icons.Outlined.MusicNote,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(24.dp)
+        )
+        BottomNavTab.BHAKTI -> Icon(
+            painter = painterResource(
+                if (selected) R.drawable.ic_nav_bhakti_namaste_filled
+                else R.drawable.ic_nav_bhakti_namaste_outlined
+            ),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 
@@ -645,7 +713,6 @@ private fun navLabelFor(tab: BottomNavTab, strings: AppStrings): String {
         BottomNavTab.HOME -> strings.navHome
         BottomNavTab.STORIES -> strings.navStories
         BottomNavTab.SONGS -> strings.navSongs
-        BottomNavTab.SEARCH -> strings.navSearch
-        BottomNavTab.FAVORITES -> strings.navFavorites
+        BottomNavTab.BHAKTI -> strings.navBhakti
     }
 }

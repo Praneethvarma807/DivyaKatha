@@ -69,6 +69,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -223,7 +224,7 @@ fun SectionHeader(
 @Composable
 fun AnimatedDiyaFlame(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "diya_flame")
-    val flicker by transition.animateFloat(
+    val flickerState = transition.animateFloat(
         initialValue = 0.88f,
         targetValue = 1.12f,
         animationSpec = infiniteRepeatable(
@@ -232,7 +233,7 @@ fun AnimatedDiyaFlame(modifier: Modifier = Modifier) {
         ),
         label = "flicker"
     )
-    val sway by transition.animateFloat(
+    val swayState = transition.animateFloat(
         initialValue = -3f,
         targetValue = 3f,
         animationSpec = infiniteRepeatable(
@@ -241,12 +242,19 @@ fun AnimatedDiyaFlame(modifier: Modifier = Modifier) {
         ),
         label = "sway"
     )
+    val outerFlame = remember { Path() }
+    val innerFlame = remember { Path() }
+    val bowlPath = remember { Path() }
 
     Canvas(modifier = modifier) {
+        val flicker = flickerState.value
+        val sway = swayState.value
         val cx = size.width / 2f
         val cy = size.height * 0.56f
 
         // Divine golden halo glow
+        val haloCenter = Offset(cx, cy - size.height * 0.14f)
+        val haloRadius = size.minDimension * 0.52f * flicker
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -254,28 +262,27 @@ fun AnimatedDiyaFlame(modifier: Modifier = Modifier) {
                     SaffronGlow.copy(alpha = 0.25f),
                     Color.Transparent
                 ),
-                center = Offset(cx, cy - size.height * 0.14f),
-                radius = size.minDimension * 0.52f * flicker
+                center = haloCenter,
+                radius = haloRadius
             ),
-            radius = size.minDimension * 0.52f * flicker,
-            center = Offset(cx, cy - size.height * 0.14f)
+            radius = haloRadius,
+            center = haloCenter
         )
 
-        // Outer flame
-        val outerFlame = Path().apply {
-            moveTo(cx, cy)
-            cubicTo(
-                cx - size.width * 0.17f, cy - size.height * 0.12f,
-                cx - size.width * 0.11f + sway, cy - size.height * 0.34f,
-                cx + sway, cy - size.height * 0.44f * flicker
-            )
-            cubicTo(
-                cx + size.width * 0.11f + sway, cy - size.height * 0.34f,
-                cx + size.width * 0.17f, cy - size.height * 0.12f,
-                cx, cy
-            )
-            close()
-        }
+        // Outer flame (reused Path)
+        outerFlame.reset()
+        outerFlame.moveTo(cx, cy)
+        outerFlame.cubicTo(
+            cx - size.width * 0.17f, cy - size.height * 0.12f,
+            cx - size.width * 0.11f + sway, cy - size.height * 0.34f,
+            cx + sway, cy - size.height * 0.44f * flicker
+        )
+        outerFlame.cubicTo(
+            cx + size.width * 0.11f + sway, cy - size.height * 0.34f,
+            cx + size.width * 0.17f, cy - size.height * 0.12f,
+            cx, cy
+        )
+        outerFlame.close()
         drawPath(
             path = outerFlame,
             brush = Brush.verticalGradient(
@@ -283,30 +290,28 @@ fun AnimatedDiyaFlame(modifier: Modifier = Modifier) {
             )
         )
 
-        // Inner white-gold core
-        val innerFlame = Path().apply {
-            moveTo(cx, cy - 2f)
-            cubicTo(
-                cx - size.width * 0.08f, cy - size.height * 0.09f,
-                cx - size.width * 0.05f + sway * 0.5f, cy - size.height * 0.22f,
-                cx + sway * 0.5f, cy - size.height * 0.28f * flicker
-            )
-            cubicTo(
-                cx + size.width * 0.05f + sway * 0.5f, cy - size.height * 0.22f,
-                cx + size.width * 0.08f, cy - size.height * 0.09f,
-                cx, cy - 2f
-            )
-            close()
-        }
+        // Inner white-gold core (reused Path)
+        innerFlame.reset()
+        innerFlame.moveTo(cx, cy - 2f)
+        innerFlame.cubicTo(
+            cx - size.width * 0.08f, cy - size.height * 0.09f,
+            cx - size.width * 0.05f + sway * 0.5f, cy - size.height * 0.22f,
+            cx + sway * 0.5f, cy - size.height * 0.28f * flicker
+        )
+        innerFlame.cubicTo(
+            cx + size.width * 0.05f + sway * 0.5f, cy - size.height * 0.22f,
+            cx + size.width * 0.08f, cy - size.height * 0.09f,
+            cx, cy - 2f
+        )
+        innerFlame.close()
         drawPath(innerFlame, color = SoftIvory.copy(alpha = 0.95f))
 
-        // Brass diya bowl
-        val bowlPath = Path().apply {
-            moveTo(cx - size.width * 0.34f, cy + size.height * 0.02f)
-            quadraticTo(cx, cy + size.height * 0.32f, cx + size.width * 0.34f, cy + size.height * 0.02f)
-            quadraticTo(cx, cy + size.height * 0.10f, cx - size.width * 0.34f, cy + size.height * 0.02f)
-            close()
-        }
+        // Brass diya bowl (reused Path)
+        bowlPath.reset()
+        bowlPath.moveTo(cx - size.width * 0.34f, cy + size.height * 0.02f)
+        bowlPath.quadraticTo(cx, cy + size.height * 0.32f, cx + size.width * 0.34f, cy + size.height * 0.02f)
+        bowlPath.quadraticTo(cx, cy + size.height * 0.10f, cx - size.width * 0.34f, cy + size.height * 0.02f)
+        bowlPath.close()
         drawPath(
             path = bowlPath,
             brush = Brush.horizontalGradient(listOf(Color(0xFFB8860B), BrightGold, Color(0xFF9C6D00)))
@@ -317,7 +322,7 @@ fun AnimatedDiyaFlame(modifier: Modifier = Modifier) {
 @Composable
 fun DivineParticlesOverlay(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "divine_particles")
-    val phase by transition.animateFloat(
+    val phaseState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -328,6 +333,7 @@ fun DivineParticlesOverlay(modifier: Modifier = Modifier) {
     )
 
     Canvas(modifier = modifier) {
+        val phase = phaseState.value
         val count = 22
         for (i in 0 until count) {
             val seedX = ((i * 73) % 100) / 100f
@@ -346,17 +352,22 @@ fun DivineParticlesOverlay(modifier: Modifier = Modifier) {
 
 @Composable
 fun GoldenWaveform(isPlaying: Boolean, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "waveform")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "wave_phase"
-    )
+    val phaseState = if (isPlaying) {
+        val transition = rememberInfiniteTransition(label = "waveform")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "wave_phase"
+        )
+    } else {
+        null
+    }
     Canvas(modifier = modifier) {
+        val phase = phaseState?.value ?: 0f
         val barCount = 24
         val barWidth = size.width / (barCount * 1.8f)
         val gap = (size.width - barCount * barWidth) / (barCount - 1).coerceAtLeast(1)

@@ -113,6 +113,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val authService = AuthService(database.devotionalDao())
     val aiService = FirebaseAIService(application)
     private var activeAiJob: Job? = null
+    private var isLoggingOut: Boolean = false
 
     val allBhakthiItems: List<BhakthiHubItem> by lazy {
         BhakthiSadhanaiCatalog.buildAllBhakthiItems(repository)
@@ -380,6 +381,13 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun onAppBackgrounded() {
+        // Pause visual story scenes/BGM when app moves offscreen while keeping user-initiated audio intact
+        if (visualStoryEngine.state.value.isPlaying) {
+            visualStoryEngine.pause()
+        }
+    }
+
     fun dismissSplash() {
         _isSplashVisible.value = false
     }
@@ -412,7 +420,24 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
 
     fun navigateTo(route: AppRoute) {
         _backStack.update { stack ->
-            if (stack.lastOrNull() == route) stack else stack + route
+            when {
+                route is AppRoute.Login && _currentUser.value == null -> listOf(route)
+                stack.lastOrNull() == route -> stack
+                else -> stack + route
+            }
+        }
+    }
+
+    /**
+     * Resets the unauthenticated navigation stack cleanly to Login so back navigation
+     * never loops back into completed Register or Forgot Password screens.
+     */
+    fun navigateToLoginRoot(prefilledIdentifier: String = "") {
+        val loginRoute = AppRoute.Login(prefilledIdentifier = prefilledIdentifier)
+        _backStack.value = if (_currentUser.value == null) {
+            listOf(loginRoute)
+        } else {
+            listOf(AppRoute.Home, loginRoute)
         }
     }
 
@@ -446,26 +471,33 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     fun registerUser(
         fullName: String,
         email: String,
-        mobileNumber: String,
+        mobileNumber: String = "",
         password: String,
         confirmPassword: String,
         acceptedTerms: Boolean,
-        onSuccessRedirectToLogin: (String) -> Unit
+        onRegistrationComplete: () -> Unit
     ) {
+        if (_authUiState.value.isLoading) return
+        _authUiState.update {
+            it.copy(isLoading = true, errorTelugu = null, errorEnglish = null, successTelugu = null, successEnglish = null)
+        }
         viewModelScope.launch {
-            _authUiState.update {
-                it.copy(isLoading = true, errorTelugu = null, errorEnglish = null, successTelugu = null, successEnglish = null)
-            }
             when (val res = authService.register(fullName, email, mobileNumber, password, confirmPassword, acceptedTerms)) {
                 is AuthResult.Success -> {
+                    val sessionUser = authService.createSessionForAccount(res.data, rememberMe = true)
+                    _currentUser.value = sessionUser
+                    repository.saveSettings(userSettings.value.copy(displayName = sessionUser.fullName))
+                    val pending = _authUiState.value.pendingProtectedRoute
                     _authUiState.update {
                         it.copy(
                             isLoading = false,
                             successTelugu = res.messageTelugu,
-                            successEnglish = res.messageEnglish
+                            successEnglish = res.messageEnglish,
+                            pendingProtectedRoute = null
                         )
                     }
-                    onSuccessRedirectToLogin(res.data.email)
+                    onRegistrationComplete()
+                    completePostLoginNavigation(pending)
                 }
                 is AuthResult.Error -> {
                     _authUiState.update {
@@ -486,10 +518,11 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         rememberMe: Boolean,
         onLoginComplete: () -> Unit
     ) {
+        if (_authUiState.value.isLoading) return
+        _authUiState.update {
+            it.copy(isLoading = true, errorTelugu = null, errorEnglish = null, successTelugu = null, successEnglish = null)
+        }
         viewModelScope.launch {
-            _authUiState.update {
-                it.copy(isLoading = true, errorTelugu = null, errorEnglish = null, successTelugu = null, successEnglish = null)
-            }
             when (val res = authService.login(identifier, password, rememberMe)) {
                 is AuthResult.Success -> {
                     _currentUser.value = res.data
@@ -525,10 +558,11 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         email: String,
         onLoginComplete: () -> Unit
     ) {
+        if (_authUiState.value.isLoading) return
+        _authUiState.update {
+            it.copy(isLoading = true, errorTelugu = null, errorEnglish = null)
+        }
         viewModelScope.launch {
-            _authUiState.update {
-                it.copy(isLoading = true, errorTelugu = null, errorEnglish = null)
-            }
             when (val res = authService.signInWithGoogleProfile(firebaseUid, fullName, email)) {
                 is AuthResult.Success -> {
                     _currentUser.value = res.data
@@ -570,10 +604,11 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         confirmPassword: String,
         onSuccessRedirectToLogin: (String) -> Unit
     ) {
+        if (_authUiState.value.isLoading) return
+        _authUiState.update {
+            it.copy(isLoading = true, errorTelugu = null, errorEnglish = null, successTelugu = null, successEnglish = null)
+        }
         viewModelScope.launch {
-            _authUiState.update {
-                it.copy(isLoading = true, errorTelugu = null, errorEnglish = null, successTelugu = null, successEnglish = null)
-            }
             when (val res = authService.forgotPasswordReset(identifier, newPassword, confirmPassword)) {
                 is AuthResult.Success -> {
                     _authUiState.update {
@@ -599,19 +634,25 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun logoutUser(context: android.content.Context) {
+        if (isLoggingOut) return
+        isLoggingOut = true
         viewModelScope.launch {
-            globalAudioController.stopAll()
-            _isFullScreenMusicPlayerOpen.value = false
-            _isFullScreenStoryPlayerOpen.value = false
-            AuthService.signOutGoogleSession(context)
-            authService.logout()
-            _currentUser.value = null
-            // Intentionally preserve userSettings.selectedLanguageCode across logout
-            _authUiState.value = AuthUiState(
-                successTelugu = "మీరు విజయవంతంగా లాగ్అవుట్ అయ్యారు.",
-                successEnglish = "You have been logged out successfully."
-            )
-            _backStack.value = listOf(AppRoute.Login())
+            try {
+                globalAudioController.stopAll()
+                _isFullScreenMusicPlayerOpen.value = false
+                _isFullScreenStoryPlayerOpen.value = false
+                AuthService.signOutGoogleSession(context)
+                authService.logout()
+                _currentUser.value = null
+                // Intentionally preserve userSettings.selectedLanguageCode across logout
+                _authUiState.value = AuthUiState(
+                    successTelugu = "మీరు విజయవంతంగా లాగ్అవుట్ అయ్యారు.",
+                    successEnglish = "You have been logged out successfully."
+                )
+                _backStack.value = listOf(AppRoute.Login())
+            } finally {
+                isLoggingOut = false
+            }
         }
     }
 
@@ -656,8 +697,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             BottomNavTab.HOME -> AppRoute.Home
             BottomNavTab.STORIES -> AppRoute.Stories()
             BottomNavTab.SONGS -> AppRoute.Songs
-            BottomNavTab.SEARCH -> AppRoute.Search
-            BottomNavTab.FAVORITES -> AppRoute.Favorites
+            BottomNavTab.BHAKTI -> AppRoute.BhakthiAll
         }
         _backStack.value = listOf(target)
     }
@@ -1443,6 +1483,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
 
     override fun onCleared() {
         super.onCleared()
+        activeAiJob?.cancel()
         globalAudioController.release()
     }
 }

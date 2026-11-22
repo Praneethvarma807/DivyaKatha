@@ -29,6 +29,10 @@ class DevotionalSoundEffects(private val context: Context) {
         private set
 
     fun startBackgroundMusic(rawResId: Int, volume: Float = 0.18f) {
+        if (rawResId == 0) {
+            stopBackgroundMusic()
+            return
+        }
         val clampedVol = volume.coerceIn(0.05f, 0.55f)
         if (bgmPlayer != null && currentBgmResId == rawResId) {
             try {
@@ -104,6 +108,7 @@ class DevotionalSoundEffects(private val context: Context) {
     fun playSceneChime(volume: Float = 0.35f) = playSfx(SongLibrary.sfxSceneChimeRes, volume)
 
     private fun playSfx(rawResId: Int, volume: Float) {
+        if (rawResId == 0) return
         stopSfx()
         try {
             val afd = context.resources.openRawResourceFd(rawResId) ?: return

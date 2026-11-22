@@ -48,33 +48,52 @@ import com.example.ui.theme.TempleMaroonDark
 import kotlinx.coroutines.delay
 
 @Composable
-fun SplashScreen(onFinished: () -> Unit) {
+fun SplashScreen(
+    isTelugu: Boolean = false,
+    isAuthRestoring: Boolean = false,
+    onFinished: () -> Unit
+) {
     var showDiya by remember { mutableStateOf(false) }
     var showLogo by remember { mutableStateOf(false) }
     var showSubtitle by remember { mutableStateOf(false) }
+    var minDelayElapsed by remember { mutableStateOf(false) }
+    var finishedSent by remember { mutableStateOf(false) }
+
+    fun finishOnce() {
+        if (!finishedSent) {
+            finishedSent = true
+            onFinished()
+        }
+    }
 
     LaunchedEffect(Unit) {
-        delay(220L)
+        delay(80L)
         showDiya = true
-        delay(420L)
+        delay(220L)
         showLogo = true
-        delay(420L)
+        delay(220L)
         showSubtitle = true
-        delay(1650L)
-        onFinished()
+        delay(680L)
+        minDelayElapsed = true
+    }
+
+    LaunchedEffect(minDelayElapsed, isAuthRestoring) {
+        if (minDelayElapsed && !isAuthRestoring) {
+            finishOnce()
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(TempleMaroonDark)
-            .clickable(onClick = onFinished)
+            .clickable(enabled = !isAuthRestoring, onClick = { finishOnce() })
             .testTag("splash_screen")
     ) {
         // 1. Majestic Temple Gopuram Background
         Image(
             painter = painterResource(R.drawable.img_splash_temple_1795150293439),
-            contentDescription = "దివ్య ఆలయ గోపురం",
+            contentDescription = if (isTelugu) "దివ్య ఆలయ గోపురం" else "Sacred Temple Gopuram",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -110,7 +129,7 @@ fun SplashScreen(onFinished: () -> Unit) {
 
             AnimatedVisibility(
                 visible = showDiya,
-                enter = fadeIn(tween(550)) + scaleIn(tween(550), initialScale = 0.7f)
+                enter = fadeIn(tween(380)) + scaleIn(tween(380), initialScale = 0.78f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Surface(
@@ -126,12 +145,12 @@ fun SplashScreen(onFinished: () -> Unit) {
 
             AnimatedVisibility(
                 visible = showLogo,
-                enter = fadeIn(tween(600)) + slideInVertically(tween(600)) { it / 3 }
+                enter = fadeIn(tween(420)) + slideInVertically(tween(420)) { it / 4 }
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
                         painter = painterResource(R.drawable.img_app_icon_foreground_1795150291640),
-                        contentDescription = "దివ్య కథలు లోగో",
+                        contentDescription = if (isTelugu) "దివ్య కథలు లోగో" else "Divya Kathalu Logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(64.dp)
@@ -139,7 +158,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "దివ్య కథలు",
+                        text = if (isTelugu) "దివ్య కథలు" else "Divya Kathalu",
                         style = MaterialTheme.typography.displayLarge,
                         color = BrightGold,
                         fontWeight = FontWeight.Bold,
@@ -152,18 +171,22 @@ fun SplashScreen(onFinished: () -> Unit) {
 
             AnimatedVisibility(
                 visible = showSubtitle,
-                enter = fadeIn(tween(600))
+                enter = fadeIn(tween(420))
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "తెలుగు భక్తి కథలు",
+                        text = if (isTelugu) "తెలుగు భక్తి కథలు" else "Sacred Devotional Stories",
                         style = MaterialTheme.typography.headlineMedium,
                         color = SoftIvory,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "రామాయణం • భాగవతం • హనుమాన్ చరిత్ర • పంచాంగం",
+                        text = if (isTelugu) {
+                            "రామాయణం • భాగవతం • హనుమాన్ చరిత్ర • పంచాంగం"
+                        } else {
+                            "Ramayanam • Bhagavatam • Hanuman Charitra • Songs"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = SaffronGlow,
                         textAlign = TextAlign.Center
@@ -174,7 +197,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             Spacer(Modifier.weight(1f))
 
             Text(
-                text = "శుభం భవతు • కొనసాగడానికి తాకండి",
+                text = if (isTelugu) "శుభం భవతు • కొనసాగడానికి తాకండి" else "Subham Bhavatu • Tap to continue",
                 style = MaterialTheme.typography.labelSmall,
                 color = SoftIvory.copy(alpha = 0.72f)
             )

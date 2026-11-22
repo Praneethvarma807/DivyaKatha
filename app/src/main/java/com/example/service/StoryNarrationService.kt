@@ -321,7 +321,7 @@ class StoryNarrationService(
     private fun configureTtsForLanguage(language: AppLanguage): Boolean {
         val engine = tts ?: return false
         val primaryLocale = Locale.forLanguageTag(language.localeTag)
-        val fallbackLocale = Locale(language.code)
+        val fallbackLocale = Locale.forLanguageTag(language.code)
         val primaryAvail = try {
             engine.isLanguageAvailable(primaryLocale)
         } catch (e: Exception) {

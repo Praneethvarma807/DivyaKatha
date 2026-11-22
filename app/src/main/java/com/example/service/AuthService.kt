@@ -2,6 +2,7 @@ package com.example.service
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Base64
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
@@ -22,6 +23,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -92,13 +94,15 @@ class AuthService(private val dao: DevotionalDao) {
         }
         if (session.expiresAt <= nowMillis) {
             val newAccessExpiresAt = (nowMillis + ACCESS_TOKEN_TTL_MS).coerceAtMost(session.refreshExpiresAt)
-            val newAccessToken = generateSignedSessionToken(
-                userId = session.userId,
-                subject = session.email.lowercase(),
-                iat = nowMillis,
-                exp = newAccessExpiresAt,
-                tokenType = "access"
-            )
+            val newAccessToken = withContext(Dispatchers.Default) {
+                generateSignedSessionToken(
+                    userId = session.userId,
+                    subject = session.email.lowercase(),
+                    iat = nowMillis,
+                    exp = newAccessExpiresAt,
+                    tokenType = "access"
+                )
+            }
             val refreshed = session.copy(
                 accessToken = newAccessToken,
                 issuedAt = nowMillis,
@@ -177,9 +181,12 @@ class AuthService(private val dao: DevotionalDao) {
             )
         }
 
-        val saltBytes = ByteArray(16).also { secureRandom.nextBytes(it) }
-        val saltBase64 = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
-        val hashBase64 = hashPassword(password, saltBytes)
+        val (saltBase64, hashBase64) = withContext(Dispatchers.Default) {
+            val saltBytes = ByteArray(16).also { secureRandom.nextBytes(it) }
+            val salt = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
+            val hash = hashPassword(password, saltBytes)
+            salt to hash
+        }
         val now = System.currentTimeMillis()
 
         val account = UserAccountEntity(
@@ -201,9 +208,20 @@ class AuthService(private val dao: DevotionalDao) {
 
         return AuthResult.Success(
             data = account,
-            messageTelugu = "ఖాతా విజయవంతంగా నమోదు చేయబడింది! ఇప్పుడు లాగిన్ చేయండి.",
-            messageEnglish = "Registration successful! Please log in with your credentials."
+            messageTelugu = "ఖాతా విజయవంతంగా నమోదు చేయబడింది! దివ్య కథలకు స్వాగతం.",
+            messageEnglish = "Account created successfully! Welcome to Divya Kathalu."
         )
+    }
+
+    /**
+     * Immediately creates and persists an authenticated session for a newly registered account
+     * so first-time users proceed smoothly from Registration directly into Home.
+     */
+    suspend fun createSessionForAccount(
+        account: UserAccountEntity,
+        rememberMe: Boolean = true
+    ): AuthenticatedUser {
+        return createAndStoreSession(account, rememberMe).toAuthenticatedUser()
     }
 
     suspend fun login(
@@ -238,13 +256,17 @@ class AuthService(private val dao: DevotionalDao) {
             )
         }
 
-        val saltBytes = try {
-            Base64.decode(account.passwordSalt, Base64.NO_WRAP)
-        } catch (_: Exception) {
-            ByteArray(0)
+        val passwordMatches = withContext(Dispatchers.Default) {
+            val saltBytes = try {
+                Base64.decode(account.passwordSalt, Base64.NO_WRAP)
+            } catch (_: Exception) {
+                ByteArray(0)
+            }
+            if (saltBytes.isEmpty()) return@withContext false
+            val expectedHash = hashPassword(password, saltBytes)
+            constantTimeEquals(expectedHash, account.passwordHash)
         }
-        val expectedHash = hashPassword(password, saltBytes)
-        if (!constantTimeEquals(expectedHash, account.passwordHash)) {
+        if (!passwordMatches) {
             return AuthResult.Error(
                 messageTelugu = "పాస్‌వర్డ్ తప్పుగా ఉంది. దయచేసి మళ్ళీ ప్రయత్నించండి.",
                 messageEnglish = "Incorrect password. Please try again."
@@ -287,9 +309,12 @@ class AuthService(private val dao: DevotionalDao) {
             )
         }
 
-        val newSaltBytes = ByteArray(16).also { secureRandom.nextBytes(it) }
-        val newSaltB64 = Base64.encodeToString(newSaltBytes, Base64.NO_WRAP)
-        val newHashB64 = hashPassword(newPassword, newSaltBytes)
+        val (newSaltB64, newHashB64) = withContext(Dispatchers.Default) {
+            val newSaltBytes = ByteArray(16).also { secureRandom.nextBytes(it) }
+            val salt = Base64.encodeToString(newSaltBytes, Base64.NO_WRAP)
+            val hash = hashPassword(newPassword, newSaltBytes)
+            salt to hash
+        }
 
         dao.upsertUserAccount(
             account.copy(
@@ -379,8 +404,11 @@ class AuthService(private val dao: DevotionalDao) {
         val refreshTtlMs = if (rememberMe) REMEMBER_ME_TTL_MS else STANDARD_SESSION_TTL_MS
         val refreshExpiresAt = nowMillis + refreshTtlMs
         val accessExpiresAt = (nowMillis + ACCESS_TOKEN_TTL_MS).coerceAtMost(refreshExpiresAt)
-        val accessToken = generateSignedSessionToken(account.userId, account.emailNormalized, nowMillis, accessExpiresAt, "access")
-        val refreshToken = generateSignedSessionToken(account.userId, account.emailNormalized, nowMillis, refreshExpiresAt, "refresh")
+        val (accessToken, refreshToken) = withContext(Dispatchers.Default) {
+            val access = generateSignedSessionToken(account.userId, account.emailNormalized, nowMillis, accessExpiresAt, "access")
+            val refresh = generateSignedSessionToken(account.userId, account.emailNormalized, nowMillis, refreshExpiresAt, "refresh")
+            access to refresh
+        }
 
         val session = UserSessionEntity(
             id = 1,
@@ -428,9 +456,13 @@ class AuthService(private val dao: DevotionalDao) {
 
     private fun hashPassword(password: String, salt: ByteArray): String {
         val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_LENGTH_BITS)
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val derived = factory.generateSecret(spec).encoded
-        return "pbkdf2_sha256\$$PBKDF2_ITERATIONS\$${Base64.encodeToString(derived, Base64.NO_WRAP)}"
+        return try {
+            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            val derived = factory.generateSecret(spec).encoded
+            "pbkdf2_sha256\$$PBKDF2_ITERATIONS\$${Base64.encodeToString(derived, Base64.NO_WRAP)}"
+        } finally {
+            spec.clearPassword()
+        }
     }
 
     private fun constantTimeEquals(a: String, b: String): Boolean {
@@ -537,10 +569,10 @@ class AuthService(private val dao: DevotionalDao) {
                     IllegalStateException("Google Sign-In is not configured on this build.")
                 )
             }
-            val activity = context as? Activity
+            val activity = findActivity(context)
                 ?: return Result.failure(IllegalStateException("Google Sign-In requires an active screen."))
 
-            val credentialManager = CredentialManager.create(context)
+            val credentialManager = CredentialManager.create(activity)
             val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(signInOption)
@@ -627,6 +659,12 @@ class AuthService(private val dao: DevotionalDao) {
             } catch (e: Exception) {
                 Log.w(TAG, "Firestore profile sync skipped/failed (offline or rules): ${e.message}")
             }
+        }
+
+        private tailrec fun findActivity(context: Context): Activity? = when (context) {
+            is Activity -> context
+            is ContextWrapper -> findActivity(context.baseContext)
+            else -> null
         }
 
         suspend fun signOutGoogleSession(context: Context) {

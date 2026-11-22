@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Left folded hand outline (Anjali Mudra / Namaste) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M11.3,3.5C11.3,2.78 10.38,2.46 9.94,3.04L6.86,8.85C6.38,9.75 6.16,10.78 6.24,11.8L6.5,15.1L3.55,17.35C3.08,17.71 3.0,18.39 3.38,18.85L4.82,20.62C5.18,21.06 5.83,21.14 6.28,20.79L10.45,17.6C10.98,17.2 11.3,16.57 11.3,15.9V3.5Z" />
+    <!-- Right folded hand outline (Anjali Mudra / Namaste) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12.7,3.5C12.7,2.78 13.62,2.46 14.06,3.04L17.14,8.85C17.62,9.75 17.84,10.78 17.76,11.8L17.5,15.1L20.45,17.35C20.92,17.71 21.0,18.39 20.62,18.85L19.18,20.62C18.82,21.06 18.17,21.14 17.72,20.79L13.55,17.6C13.02,17.2 12.7,16.57 12.7,15.9V3.5Z" />
+</vector>

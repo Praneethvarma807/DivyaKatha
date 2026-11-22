@@ -19,6 +19,7 @@ import com.example.data.local.VrathamRecordEntity
 import com.example.model.AppLanguage
 import com.example.model.AppRoute
 import com.example.model.AudioPlaybackTrack
+import com.example.model.BottomNavTab
 import com.example.model.SongCategory
 import com.example.service.ActiveAudioChannel
 import com.example.service.AuthResult
@@ -82,11 +83,16 @@ class DivyaKathaluSuiteTest {
             assertTrue(strings.navHome.isNotBlank())
             assertTrue(strings.navStories.isNotBlank())
             assertTrue(strings.navSongs.isNotBlank())
+            assertTrue(strings.navBhakti.isNotBlank())
             assertTrue(strings.navSearch.isNotBlank())
             assertTrue(strings.navFavorites.isNotBlank())
             assertTrue(strings.audioNotAvailableTitle.isNotBlank())
             navHomes.add(strings.navHome)
         }
+        assertEquals(
+            listOf(BottomNavTab.HOME, BottomNavTab.STORIES, BottomNavTab.SONGS, BottomNavTab.BHAKTI),
+            BottomNavTab.entries
+        )
         assertEquals(6, AppLanguage.entries.size)
         assertTrue("Expected distinct localized Home labels", navHomes.size >= 5)
 

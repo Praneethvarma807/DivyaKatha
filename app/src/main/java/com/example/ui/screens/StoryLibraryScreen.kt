@@ -18,12 +18,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -109,7 +114,7 @@ fun StoryLibraryScreen(
             }
         }
 
-        // Category Filter Row
+        // Category Filter Row (+ 1-tap Drushya Kathalu & Balala Bhakti access)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -134,6 +139,32 @@ fun StoryLibraryScreen(
                         selectedContainerColor = DeepMaroon,
                         selectedLabelColor = BrightGold
                     )
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = { viewModel.navigateTo(AppRoute.DrushyaKathaluList) },
+                    label = { Text("${strings.animatedStoriesLabel} (${viewModel.repository.animatedStories.size})") },
+                    leadingIcon = { Icon(Icons.Default.Movie, contentDescription = null, tint = DeepMaroon, modifier = Modifier.size(18.dp)) },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = BrightGold.copy(alpha = 0.18f),
+                        labelColor = DeepMaroon
+                    ),
+                    border = BorderStroke(1.dp, BrightGold.copy(alpha = 0.6f)),
+                    modifier = Modifier.testTag("library_drushya_kathalu_chip")
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = { viewModel.navigateTo(AppRoute.KidsMode) },
+                    label = { Text(strings.kidsModeLabel) },
+                    leadingIcon = { Icon(Icons.Default.ChildCare, contentDescription = null, tint = DeepMaroon, modifier = Modifier.size(18.dp)) },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = BrightGold.copy(alpha = 0.18f),
+                        labelColor = DeepMaroon
+                    ),
+                    border = BorderStroke(1.dp, BrightGold.copy(alpha = 0.6f)),
+                    modifier = Modifier.testTag("library_kids_mode_chip")
                 )
             }
         }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -27,12 +28,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -82,9 +92,12 @@ import com.example.viewmodel.DivyaKathaluViewModel
 @Composable
 fun BhakthiAllScreen(
     viewModel: DivyaKathaluViewModel,
+    showBackButton: Boolean = true,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
+    if (showBackButton) {
+        BackHandler(onBack = onBack)
+    }
 
     val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val isTelugu = selectedLanguage == AppLanguage.TELUGU
@@ -97,24 +110,116 @@ fun BhakthiAllScreen(
         BhakthiSadhanaiCatalog.filterBhakthiItems(allItems, selectedCategory, searchQuery)
     }
 
+    val quickActions = remember(isTelugu) {
+        listOf(
+            Triple(if (isTelugu) "భక్తి సేవలు (12)" else "Bhakti Sevalu", Icons.Default.VolunteerActivism, AppRoute.BhaktiSevaluList),
+            Triple(if (isTelugu) "సాధన — అన్నీ" else "Sadhanai All", Icons.Default.SelfImprovement, AppRoute.SadhanaiAll),
+            Triple(if (isTelugu) "నిత్య పూజ" else "Nitya Pooja", Icons.Default.LocalFireDepartment, AppRoute.DailyPooja),
+            Triple(if (isTelugu) "మంత్ర జపమాల" else "Mantras & Japa", Icons.Default.SelfImprovement, AppRoute.Japamala),
+            Triple(if (isTelugu) "ప్రార్థన డైరీ" else "Daily Prayers", Icons.Default.EditNote, AppRoute.PrayerJournal),
+            Triple(if (isTelugu) "భక్తి AI గైడ్" else "Spiritual AI Guide", Icons.Default.AutoAwesome, AppRoute.AiAssistant),
+            Triple(if (isTelugu) "పంచాంగం" else "Panchangam", Icons.Default.CalendarMonth, AppRoute.Panchangam),
+            Triple(if (isTelugu) "వ్రతాలు" else "Vrathams", Icons.Default.EventAvailable, AppRoute.VrathamTracker),
+            Triple(if (isTelugu) "ఇష్టమైనవి" else "Favorites", Icons.Default.Favorite, AppRoute.Favorites)
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .testTag("bhakthi_all_screen")
     ) {
-        DevotionalTopBar(
-            titleTelugu = if (isTelugu) "భక్తి లోకం — అన్నీ" else "Bhakthi — All Content",
-            subtitleTelugu = if (isTelugu) "${filteredItems.size} / ${allItems.size} ఆధ్యాత్మిక అంశాలు"
-            else "${filteredItems.size} of ${allItems.size} devotional items",
-            onBack = onBack
-        )
+        if (showBackButton) {
+            DevotionalTopBar(
+                titleTelugu = if (isTelugu) "భక్తి లోకం — అన్నీ" else "Bhakti & Sadhana",
+                subtitleTelugu = if (isTelugu) "${filteredItems.size} / ${allItems.size} ఆధ్యాత్మిక అంశాలు"
+                else "${filteredItems.size} of ${allItems.size} devotional items",
+                onBack = onBack
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(TempleMaroonDark, DeepMaroon)))
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isTelugu) "భక్తి & సాధన" else "Bhakti & Sadhana",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = BrightGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isTelugu) "భక్తి సేవలు • పూజా విధానం • మంత్రాలు • సాధన (${allItems.size})"
+                            else "Bhakti Sevalu • Pooja Vidhanam • Mantras • Guides",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SoftIvory.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { viewModel.navigateTo(AppRoute.Favorites) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("bhakti_favorites_button")
+                        ) {
+                            Icon(Icons.Default.Favorite, contentDescription = "Favorites", tint = BrightGold)
+                        }
+                        IconButton(
+                            onClick = { viewModel.navigateTo(AppRoute.Search) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("bhakti_search_button")
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = SoftIvory)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Integrated Bhakti Sevalu, Sadhana, Pooja, Mantras & Spiritual Guides quick bar
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(quickActions, key = { it.third.routeId }) { (label, icon, route) ->
+                AssistChip(
+                    onClick = { viewModel.navigateTo(route) },
+                    label = { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = DeepMaroon,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = BrightGold.copy(alpha = 0.16f),
+                        labelColor = DeepMaroon
+                    ),
+                    border = BorderStroke(1.dp, BrightGold.copy(alpha = 0.55f)),
+                    modifier = Modifier.testTag("bhakti_quick_${route.routeId}")
+                )
+            }
+        }
 
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = {
-                Text(if (isTelugu) "కథలు, పాటలు, పుణ్యక్షేత్రాలు, సేవలు వెతకండి..." else "Search stories, songs, temples, sevalu...")
+                Text(if (isTelugu) "భక్తి సేవలు, మంత్రాలు, పూజ, కథలు, పుణ్యక్షేత్రాలు వెతకండి..." else "Search sevalu, mantras, pooja, temples, stories...")
             },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DeepMaroon) },
             trailingIcon = {
@@ -128,7 +233,7 @@ fun BhakthiAllScreen(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
                 .testTag("bhakthi_all_search")
         )
 

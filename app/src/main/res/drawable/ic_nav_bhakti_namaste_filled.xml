@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Left folded hand (Anjali Mudra / Namaste) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M11.2,3.4C11.2,2.63 10.22,2.3 9.75,2.92L6.68,8.74C6.18,9.68 5.95,10.74 6.03,11.8L6.28,15.05L3.35,17.28C2.85,17.66 2.76,18.38 3.16,18.87L4.72,20.8C5.1,21.27 5.79,21.35 6.27,20.98L10.35,17.85C10.89,17.44 11.2,16.8 11.2,16.12V3.4Z" />
+    <!-- Right folded hand (Anjali Mudra / Namaste) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12.8,3.4C12.8,2.63 13.78,2.3 14.25,2.92L17.32,8.74C17.82,9.68 18.05,10.74 17.97,11.8L17.72,15.05L20.65,17.28C21.15,17.66 21.24,18.38 20.84,18.87L19.28,20.8C18.9,21.27 18.21,21.35 17.73,20.98L13.65,17.85C13.11,17.44 12.8,16.8 12.8,16.12V3.4Z" />
+</vector>

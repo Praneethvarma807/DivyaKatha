@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Preserve R$raw field names for SongLibrary raw audio lookup
+-keep class com.example.R$raw {
+    public static <fields>;
+}

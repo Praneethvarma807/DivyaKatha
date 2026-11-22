@@ -25,8 +25,7 @@ enum class BottomNavTab(val labelTelugu: String, val routeId: String) {
     HOME("హోమ్", "home"),
     STORIES("కథలు", "stories"),
     SONGS("పాటలు", "songs"),
-    SEARCH("వెతకండి", "search"),
-    FAVORITES("ఇష్టమైనవి", "favorites")
+    BHAKTI("భక్తి", "bhakti")
 }
 
 sealed class AppRoute(val routeId: String) {
