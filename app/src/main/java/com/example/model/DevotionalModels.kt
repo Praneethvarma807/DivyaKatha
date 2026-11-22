@@ -348,7 +348,13 @@ data class AnimatedStory(
     val moralTelugu: String = "",
     val relatedStoryId: String? = null,
     val searchKeywords: List<String> = emptyList()
-)
+) {
+    val moodType: String
+        get() = scenes.firstOrNull()?.moodType ?: "golden_aura"
+
+    fun moodTypeForScene(sceneIndex: Int): String =
+        scenes.getOrNull(sceneIndex)?.moodType ?: moodType
+}
 
 data class AiChatMessage(
     val id: String,

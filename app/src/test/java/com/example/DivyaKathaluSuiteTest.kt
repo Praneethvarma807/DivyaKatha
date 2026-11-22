@@ -11,6 +11,7 @@ import com.example.data.SadhanaiCategory
 import com.example.data.SadhanaiPracticeType
 import com.example.data.SongLibrary
 import com.example.data.StoryCatalogExpanded
+import com.example.data.local.AiChatMessageEntity
 import com.example.data.local.DivyaKathaluDatabase
 import com.example.data.local.PrayerJournalEntryEntity
 import com.example.data.local.UserSettingsEntity
@@ -1333,15 +1334,33 @@ class DivyaKathaluSuiteTest {
         assertNotNull("4th request inside 60s window must be rate-limited", aiService.checkRateLimit(nowMillis = 16_000L))
 
         // Room persistence for AI chat conversation history
-        repository.saveAiChatMessage("u_1", isUser = true, textContent = "శ్రీరాముడి ధర్మం ఏమిటి?", languageCode = "te")
-        repository.saveAiChatMessage("a_1", isUser = false, textContent = "శ్రీరాముడు సత్యధర్మ పరిపాలకుడు.", languageCode = "te")
+        repository.saveAiChatMessage(
+            AiChatMessageEntity(
+                id = "u_1",
+                isUser = true,
+                text = "శ్రీరాముడి ధర్మం ఏమిటి?",
+                languageCode = "te",
+                timestampMillis = 1000L
+            )
+        )
+        repository.saveAiChatMessage(
+            AiChatMessageEntity(
+                id = "a_1",
+                isUser = false,
+                text = "శ్రీరాముడు సత్యధర్మ పరిపాలకుడు.",
+                languageCode = "te",
+                timestampMillis = 2000L
+            )
+        )
 
         val restored = repository.getAiChatMessagesOnce()
         assertEquals(2, restored.size)
         assertEquals("u_1", restored[0].id)
         assertTrue(restored[0].isUser)
+        assertEquals("శ్రీరాముడి ధర్మం ఏమిటి?", restored[0].text)
         assertEquals("a_1", restored[1].id)
         assertFalse(restored[1].isUser)
+        assertEquals("శ్రీరాముడు సత్యధర్మ పరిపాలకుడు.", restored[1].text)
 
         repository.clearAiChatMessages()
         assertTrue(repository.getAiChatMessagesOnce().isEmpty())

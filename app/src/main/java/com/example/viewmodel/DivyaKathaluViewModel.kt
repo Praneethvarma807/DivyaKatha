@@ -8,6 +8,7 @@ import com.example.data.BhakthiHubItem
 import com.example.data.BhakthiSadhanaiCatalog
 import com.example.data.DevotionalRepository
 import com.example.data.SadhanaiActivityItem
+import com.example.data.local.AiChatMessageEntity
 import com.example.data.local.AudioProgressEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.DivyaKathaluDatabase
@@ -345,7 +346,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                     AiChatMessage(
                         id = entity.id,
                         isUser = entity.isUser,
-                        textTelugu = entity.textContent,
+                        textTelugu = entity.text,
                         timestampMillis = entity.timestampMillis,
                         isSampleResponse = false
                     )
@@ -1175,7 +1176,15 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
 
         activeAiJob?.cancel()
         activeAiJob = viewModelScope.launch {
-            repository.saveAiChatMessage(userMsg.id, isUser = true, textContent = trimmed, languageCode = lang.code)
+            repository.saveAiChatMessage(
+                AiChatMessageEntity(
+                    id = userMsg.id,
+                    isUser = true,
+                    text = trimmed,
+                    languageCode = lang.code,
+                    timestampMillis = userMsg.timestampMillis
+                )
+            )
             aiService.syncMessageToFirestoreIfSignedIn(userMsg, lang.code)
 
             val accumulated = StringBuilder()
@@ -1201,7 +1210,15 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                     timestampMillis = System.currentTimeMillis(),
                     isSampleResponse = false
                 )
-                repository.saveAiChatMessage(botMsg.id, isUser = false, textContent = finalAnswer, languageCode = lang.code)
+                repository.saveAiChatMessage(
+                    AiChatMessageEntity(
+                        id = botMsg.id,
+                        isUser = false,
+                        text = finalAnswer,
+                        languageCode = lang.code,
+                        timestampMillis = botMsg.timestampMillis
+                    )
+                )
                 aiService.syncMessageToFirestoreIfSignedIn(botMsg, lang.code)
 
                 _aiState.update {

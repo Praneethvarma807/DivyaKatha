@@ -6,11 +6,11 @@ import com.example.R
 import com.example.model.AiChatMessage
 import com.example.model.AppLanguage
 import com.google.firebase.Firebase
-import com.google.firebase.Timestamp
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.content
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -182,7 +182,7 @@ Response guidelines:
                     "role" to if (message.isUser) "user" else "model",
                     "text" to message.textTelugu.take(8000),
                     "languageCode" to languageCode.take(10),
-                    "createdAt" to Timestamp.now()
+                    "createdAt" to FieldValue.serverTimestamp()
                 )
                 db.collection("users")
                     .document(user.uid)

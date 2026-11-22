@@ -139,7 +139,7 @@ class VisualStoryEngine(
         // Start mood-matched soft BGM and temple bell SFX
         val cur = _state.value
         if (cur.bgmEnabled) {
-            soundEffects.startBackgroundMusic(SongLibrary.resolveBgmResForMood(target.moodType), volume = 0.17f)
+            soundEffects.startBackgroundMusic(SongLibrary.resolveBgmResForMood(target.moodTypeForScene(safeIdx)), volume = 0.17f)
         } else {
             soundEffects.stopBackgroundMusic()
         }
@@ -171,7 +171,7 @@ class VisualStoryEngine(
             val sessionToken = ++activeSessionToken
             globalAudioController.storyNarrationService.resume()
             if (cur.bgmEnabled) {
-                soundEffects.startBackgroundMusic(SongLibrary.resolveBgmResForMood(story.moodType), volume = 0.17f)
+                soundEffects.startBackgroundMusic(SongLibrary.resolveBgmResForMood(story.moodTypeForScene(cur.currentSceneIndex)), volume = 0.17f)
             }
             _state.update { it.copy(isPlaying = true, isPaused = false) }
             startVisualFallbackProgressTimer(sessionToken, story, cur.currentSceneIndex)
@@ -210,6 +210,9 @@ class VisualStoryEngine(
             soundEffects.playSceneChime(volume = 0.30f)
         }
         if (cur.isPlaying) {
+            if (cur.bgmEnabled) {
+                soundEffects.startBackgroundMusic(SongLibrary.resolveBgmResForMood(story.moodTypeForScene(safeIdx)), volume = 0.17f)
+            }
             if (globalAudioController.storyNarrationService.state.value.currentTrack?.id == activeVisualTrackId) {
                 globalAudioController.storyNarrationService.seekToSentence(safeIdx)
                 val sessionToken = ++activeSessionToken
@@ -240,7 +243,7 @@ class VisualStoryEngine(
         _state.update { it.copy(bgmEnabled = next) }
         val story = _state.value.activeStory
         if (next && _state.value.isPlaying && story != null) {
-            soundEffects.startBackgroundMusic(SongLibrary.resolveBgmResForMood(story.moodType), volume = 0.17f)
+            soundEffects.startBackgroundMusic(SongLibrary.resolveBgmResForMood(story.moodTypeForScene(_state.value.currentSceneIndex)), volume = 0.17f)
         } else {
             soundEffects.stopBackgroundMusic()
         }
@@ -303,6 +306,9 @@ class VisualStoryEngine(
         if (clampedScene != cur.currentSceneIndex) {
             if (cur.sfxEnabled) {
                 soundEffects.playSceneChime(volume = 0.30f)
+            }
+            if (cur.bgmEnabled && cur.isPlaying) {
+                soundEffects.startBackgroundMusic(SongLibrary.resolveBgmResForMood(story.moodTypeForScene(clampedScene)), volume = 0.17f)
             }
             _state.update {
                 it.copy(

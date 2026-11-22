@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.BuildConfig
 import com.example.R
 import com.example.model.DevotionalSong
 
@@ -12,7 +13,7 @@ import com.example.model.DevotionalSong
  */
 object SongLibrary {
 
-    private const val APP_PACKAGE = "com.aistudio.divyakathalu.kthlvm"
+    private val APP_PACKAGE: String get() = BuildConfig.APPLICATION_ID
 
     val songRawResources: Map<String, Int> = mapOf(
         "song_annamayya_1" to R.raw.song_annamayya_1,
