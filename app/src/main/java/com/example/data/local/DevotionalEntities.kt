@@ -243,5 +243,23 @@ data class AiChatMessageEntity(
     val timestampMillis: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "api_response_cache")
+data class ApiCacheEntity(
+    @PrimaryKey val cacheKey: String,
+    val serviceName: String,
+    val payloadJson: String,
+    val etag: String = "",
+    val cachedAt: Long = System.currentTimeMillis(),
+    val expiresAt: Long = System.currentTimeMillis() + 24L * 60 * 60 * 1000
+)
 
-
+@Entity(tableName = "downloaded_audio")
+data class DownloadedAudioEntity(
+    @PrimaryKey val songId: String,
+    val titleTelugu: String,
+    val artistTelugu: String,
+    val localFilePath: String,
+    val sizeKb: Int,
+    val sourceUri: String,
+    val downloadedAt: Long = System.currentTimeMillis()
+)

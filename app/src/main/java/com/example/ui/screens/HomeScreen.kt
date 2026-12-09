@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -111,6 +112,8 @@ fun HomeScreen(
     val panchangam by viewModel.panchangam.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val dailyGitaSloka by viewModel.dailyGitaSloka.collectAsStateWithLifecycle()
 
     val daily = remember { viewModel.repository.getTodayDevotional() }
     val greeting = remember(selectedLanguage) {
@@ -293,6 +296,30 @@ fun HomeScreen(
                             }
                         }
                     }
+
+                    if (!isOnline) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SaffronOrange.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, BrightGold.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_offline_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.CloudOff, contentDescription = null, tint = BrightGold, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = if (isTelugu) "ఆఫ్‌లైన్ మోడ్ • అన్ని కథలు & భక్తి పాటలు సిద్ధంగా ఉన్నాయి" else "Offline Mode • All Stories & Devotional Songs Ready",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SoftIvory
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -461,6 +488,54 @@ fun HomeScreen(
                                 Text(strings.readTodayStory)
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // 2B. Daily Bhagavad Gita Verse (Open API • Cached Offline)
+        dailyGitaSloka?.let { sloka ->
+            item {
+                TempleCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("home_daily_gita_sloka_card"),
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isTelugu) "భగవద్గీత శ్లోకం • ${sloka.chapter}.${sloka.verse}" else "Bhagavad Gita • ${sloka.chapter}.${sloka.verse}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DeepMaroon,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = sloka.sourceName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SaffronOrange
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = sloka.sanskritSloka,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (sloka.englishMeaning.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = sloka.englishMeaning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

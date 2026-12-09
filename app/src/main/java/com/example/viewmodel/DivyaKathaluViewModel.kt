@@ -4,14 +4,25 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.api.AiProviderMode
+import com.example.api.ApiResult
+import com.example.api.AstronomicalSunTimes
+import com.example.api.ConfigurableAiDevotionalApiService
+import com.example.api.GitaSlokaApiItem
+import com.example.api.NetworkConnectivityMonitor
+import com.example.api.OpenApiRegistry
+import com.example.api.RoomApiCacheStore
+import com.example.api.SacredReferenceSummary
 import com.example.data.BhakthiHubItem
 import com.example.data.BhakthiSadhanaiCatalog
 import com.example.data.DevotionalRepository
 import com.example.data.SadhanaiActivityItem
+import com.example.data.SongLibrary
 import com.example.data.local.AiChatMessageEntity
 import com.example.data.local.AudioProgressEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.DivyaKathaluDatabase
+import com.example.data.local.DownloadedAudioEntity
 import com.example.data.local.DownloadedStoryEntity
 import com.example.data.local.DownloadedWallpaperEntity
 import com.example.data.local.FavoriteEntity
@@ -57,6 +68,7 @@ import com.example.service.TeluguPanchangamEngine
 import com.example.service.VisualStoryEngine
 import com.example.service.VisualStoryUiState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,7 +78,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -86,7 +101,8 @@ data class AiAssistantUiState(
     val errorMessage: String? = null,
     val lastFailedPrompt: String? = null,
     val isLiveAiEnabled: Boolean = true,
-    val statusNoticeTelugu: String = ""
+    val statusNoticeTelugu: String = "",
+    val activeProviderLabel: String = "Firebase AI Logic (Gemini)"
 )
 
 private fun defaultWelcomeAiMessage(): AiChatMessage = AiChatMessage(
@@ -111,9 +127,19 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     private val database = DivyaKathaluDatabase.getInstance(application)
     val repository = DevotionalRepository(database.devotionalDao())
     val authService = AuthService(database.devotionalDao())
-    val aiService = FirebaseAIService(application)
+    val openApiRegistry = OpenApiRegistry(
+        context = application,
+        repository = repository,
+        cacheStore = RoomApiCacheStore(database.devotionalDao()),
+        connectivityMonitor = NetworkConnectivityMonitor(application)
+    )
+    val aiService: FirebaseAIService = (openApiRegistry.aiDevotionalApi as? ConfigurableAiDevotionalApiService)
+        ?.firebaseAiService ?: FirebaseAIService(application)
     private var activeAiJob: Job? = null
+    private var storyReferenceJob: Job? = null
     private var isLoggingOut: Boolean = false
+
+    val isOnline: StateFlow<Boolean> = openApiRegistry.connectivityMonitor.isOnline
 
     val allBhakthiItems: List<BhakthiHubItem> by lazy {
         BhakthiSadhanaiCatalog.buildAllBhakthiItems(repository)
@@ -192,13 +218,12 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val ttsState: StateFlow<StoryNarrationState> = storyNarrationService.state
     val visualStoryState: StateFlow<VisualStoryUiState> = visualStoryEngine.state
 
-    // Navigation Backstack (auth-gated: restored to Home if valid session exists, otherwise Login)
-    private val _backStack = MutableStateFlow<List<AppRoute>>(listOf(AppRoute.Login()))
+    // Navigation Backstack (public devotional stories & songs are open immediately; signed-in sessions restore automatically)
+    private val _backStack = MutableStateFlow<List<AppRoute>>(listOf(AppRoute.Home))
     val backStack: StateFlow<List<AppRoute>> = _backStack.asStateFlow()
 
     val currentRoute: AppRoute
-        get() = _backStack.value.lastOrNull()
-            ?: if (_currentUser.value != null) AppRoute.Home else AppRoute.Login()
+        get() = _backStack.value.lastOrNull() ?: AppRoute.Home
 
     private val _isSplashVisible = MutableStateFlow(true)
     val isSplashVisible: StateFlow<Boolean> = _isSplashVisible.asStateFlow()
@@ -229,6 +254,9 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val downloadedStories: StateFlow<List<DownloadedStoryEntity>> = repository.downloadedStories
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val downloadedAudio: StateFlow<List<DownloadedAudioEntity>> = repository.downloadedAudio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val downloadedWallpapers: StateFlow<List<DownloadedWallpaperEntity>> = repository.downloadedWallpapers
@@ -292,11 +320,25 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     private val _japamalaState = MutableStateFlow(JapamalaUiState())
     val japamalaState: StateFlow<JapamalaUiState> = _japamalaState.asStateFlow()
 
-    // AI Bhakti Assistant state (backed by Firebase AI Logic + Room/Firestore history)
+    // Open API Enriched Devotional State (Room-cached & offline-resilient)
+    private val _dailyGitaSloka = MutableStateFlow<GitaSlokaApiItem?>(null)
+    val dailyGitaSloka: StateFlow<GitaSlokaApiItem?> = _dailyGitaSloka.asStateFlow()
+
+    private val _activeStoryReference = MutableStateFlow<SacredReferenceSummary?>(null)
+    val activeStoryReference: StateFlow<SacredReferenceSummary?> = _activeStoryReference.asStateFlow()
+
+    private val _activeSunTimes = MutableStateFlow<AstronomicalSunTimes?>(null)
+    val activeSunTimes: StateFlow<AstronomicalSunTimes?> = _activeSunTimes.asStateFlow()
+
+    private val _activeAiProviderMode = MutableStateFlow(openApiRegistry.aiDevotionalApi.activeProviderMode)
+    val activeAiProviderMode: StateFlow<AiProviderMode> = _activeAiProviderMode.asStateFlow()
+
+    // AI Bhakti Assistant state (backed by Configurable AI Service + Room/Firestore history)
     private val _aiState = MutableStateFlow(
         AiAssistantUiState(
-            isLiveAiEnabled = aiService.isLiveAiEnabled,
-            statusNoticeTelugu = aiService.statusNoticeTelugu
+            isLiveAiEnabled = openApiRegistry.aiDevotionalApi.isLiveAiEnabled,
+            statusNoticeTelugu = openApiRegistry.aiDevotionalApi.statusNoticeTelugu,
+            activeProviderLabel = openApiRegistry.aiDevotionalApi.activeProviderLabel
         )
     )
     val aiState: StateFlow<AiAssistantUiState> = _aiState.asStateFlow()
@@ -307,21 +349,24 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             val restoredUser = authService.restoreOrRefreshSession()
             _currentUser.value = restoredUser
-            _backStack.value = if (restoredUser != null) {
-                listOf(AppRoute.Home)
-            } else {
-                listOf(AppRoute.Login())
-            }
+            // Always allow public devotional content immediately while keeping authenticated sessions persistent
+            _backStack.value = listOf(AppRoute.Home)
             _isAuthRestoring.value = false
 
             authService.activeSessionFlow.collect { activeUser ->
-                val wasLoggedIn = _currentUser.value != null
                 _currentUser.value = activeUser
-                if (wasLoggedIn && activeUser == null) {
-                    _backStack.value = listOf(AppRoute.Login())
-                }
             }
         }
+
+        // Sync offline-downloaded devotional audio paths into Media3 MusicPlaybackService
+        viewModelScope.launch {
+            repository.downloadedAudio.collect { downloaded ->
+                musicService.updateDownloadedAudioMap(downloaded.associate { it.songId to it.localFilePath })
+            }
+        }
+
+        // Fetch Daily Bhagavad Gita Sloka from Open API (served from Room cache offline)
+        loadDailyGitaSloka()
 
         viewModelScope.launch {
             repository.userSettings.collect { settings ->
@@ -360,7 +405,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     /**
      * Re-validates the active session (e.g. on app resume).
      * Automatically rotates an expired access token if the refresh token is valid,
-     * or safely redirects to Login if the session has fully expired.
+     * and gracefully returns to Guest mode if the session expired without locking public stories.
      */
     fun verifyActiveSessionOrRedirect() {
         if (_isAuthRestoring.value) return
@@ -368,15 +413,12 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             val hadUser = _currentUser.value != null
             val validUser = authService.restoreOrRefreshSession()
             _currentUser.value = validUser
-            if (hadUser && validUser == null) {
-                globalAudioController.stopAll()
-                _isFullScreenMusicPlayerOpen.value = false
-                _isFullScreenStoryPlayerOpen.value = false
+            if (hadUser && validUser == null && currentRoute is AppRoute.Profile) {
                 _authUiState.value = AuthUiState(
                     errorTelugu = "మీ సెషన్ గడువు ముగిసింది. దయచేసి మళ్ళీ లాగిన్ చేయండి.",
                     errorEnglish = "Your session has expired. Please log in again."
                 )
-                _backStack.value = listOf(AppRoute.Login())
+                _backStack.value = listOf(AppRoute.Home, AppRoute.Login())
             }
         }
     }
@@ -421,7 +463,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     fun navigateTo(route: AppRoute) {
         _backStack.update { stack ->
             when {
-                route is AppRoute.Login && _currentUser.value == null -> listOf(route)
+                route is AppRoute.Home -> listOf(AppRoute.Home)
                 stack.lastOrNull() == route -> stack
                 else -> stack + route
             }
@@ -429,16 +471,11 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     }
 
     /**
-     * Resets the unauthenticated navigation stack cleanly to Login so back navigation
-     * never loops back into completed Register or Forgot Password screens.
+     * Opens Login cleanly above Home so Back or "Continue as Guest" always returns smoothly to Home.
      */
     fun navigateToLoginRoot(prefilledIdentifier: String = "") {
         val loginRoute = AppRoute.Login(prefilledIdentifier = prefilledIdentifier)
-        _backStack.value = if (_currentUser.value == null) {
-            listOf(loginRoute)
-        } else {
-            listOf(AppRoute.Home, loginRoute)
-        }
+        _backStack.value = listOf(AppRoute.Home, loginRoute)
     }
 
     /**
@@ -649,7 +686,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                     successTelugu = "మీరు విజయవంతంగా లాగ్అవుట్ అయ్యారు.",
                     successEnglish = "You have been logged out successfully."
                 )
-                _backStack.value = listOf(AppRoute.Login())
+                _backStack.value = listOf(AppRoute.Home)
             } finally {
                 isLoggingOut = false
             }
@@ -716,13 +753,6 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             _backStack.value = current.dropLast(1)
             return true
         }
-        if (_currentUser.value == null) {
-            if (current.firstOrNull() !is AppRoute.Login) {
-                _backStack.value = listOf(AppRoute.Login())
-                return true
-            }
-            return false
-        }
         if (current.firstOrNull() != AppRoute.Home) {
             _backStack.value = listOf(AppRoute.Home)
             return true
@@ -750,8 +780,8 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         startPositionMs: Long = 0L,
         narrationLanguage: AppLanguage = this.narrationLanguage.value
     ) {
-        val useEnglish = narrationLanguage == AppLanguage.ENGLISH && episode.paragraphsEnglish.isNotEmpty()
-        val effectiveLanguage = if (useEnglish) AppLanguage.ENGLISH else AppLanguage.TELUGU
+        val useEnglish = narrationLanguage != AppLanguage.TELUGU && episode.paragraphsEnglish.isNotEmpty()
+        val effectiveLanguage = narrationLanguage
         val title = if (useEnglish && episode.titleEnglish.isNotBlank()) episode.titleEnglish else episode.titleTelugu
         val storyTitle = if (useEnglish && story.titleEnglish.isNotBlank()) story.titleEnglish else story.titleTelugu
         val bodyParagraphs = if (useEnglish) episode.paragraphsEnglish else episode.paragraphsTelugu
@@ -1035,6 +1065,98 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch { repository.clearAllDownloads() }
     }
 
+    /**
+     * Downloads or removes an offline MP3 copy of a devotional song into app-private storage,
+     * indexed in Room (`downloaded_audio`) for instant offline Media3 ExoPlayer playback.
+     */
+    fun toggleDownloadSong(song: DevotionalSong) {
+        viewModelScope.launch {
+            val existing = repository.getDownloadedAudio(song.id)
+            if (existing != null) {
+                withContext(Dispatchers.IO) {
+                    runCatching { File(existing.localFilePath).delete() }
+                }
+                repository.deleteDownloadedAudio(song.id)
+                return@launch
+            }
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(getApplication<Application>().filesDir, "offline_songs")
+                    if (!dir.exists()) dir.mkdirs()
+                    val outFile = File(dir, "${song.id}.mp3")
+                    val rawResId = SongLibrary.songRawResources[song.id]
+                    if (rawResId != null && rawResId != 0) {
+                        getApplication<Application>().resources.openRawResource(rawResId).use { input ->
+                            outFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        outFile
+                    } else null
+                }.getOrNull()
+            }
+            if (saved != null && saved.exists() && saved.length() > 0L) {
+                repository.saveDownloadedAudio(
+                    DownloadedAudioEntity(
+                        songId = song.id,
+                        titleTelugu = song.titleTelugu,
+                        artistTelugu = song.artistOrComposerTelugu,
+                        localFilePath = saved.absolutePath,
+                        sizeKb = ((saved.length() + 1023L) / 1024L).toInt().coerceAtLeast(1),
+                        sourceUri = "raw://${song.id}",
+                        downloadedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+    }
+
+    // --- Open API Loaders (Cached in Room with Offline Fallback) ---
+    fun loadDailyGitaSloka() {
+        viewModelScope.launch {
+            val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+            val featuredPairs = listOf(
+                2 to 47, 4 to 7, 4 to 8, 9 to 22, 18 to 66, 2 to 20, 6 to 5, 11 to 32, 12 to 13, 15 to 15
+            )
+            val (chapter, verse) = featuredPairs[dayOfYear % featuredPairs.size]
+            when (val res = openApiRegistry.bhagavatamApi.fetchDailyGitaSloka(chapter, verse)) {
+                is ApiResult.Success -> _dailyGitaSloka.value = res.data
+                else -> Unit
+            }
+        }
+    }
+
+    fun loadStoryOpenApiReference(story: Story) {
+        storyReferenceJob?.cancel()
+        storyReferenceJob = viewModelScope.launch {
+            val lang = selectedLanguage.value
+            val result = openApiRegistry.storiesApi.fetchStoryReference(story, lang)
+            _activeStoryReference.value = when (result) {
+                is ApiResult.Success -> result.data
+                is ApiResult.OfflineFallback -> result.data
+                is ApiResult.Error -> null
+            }
+        }
+    }
+
+    fun loadSunTimesForCity(city: PanchangamCity) {
+        viewModelScope.launch {
+            when (val res = openApiRegistry.festivalsApi.fetchCitySunTimes(city)) {
+                is ApiResult.Success -> _activeSunTimes.value = res.data
+                else -> Unit
+            }
+        }
+    }
+
+    fun setAiProviderMode(mode: AiProviderMode) {
+        openApiRegistry.aiDevotionalApi.setPreferredProvider(mode)
+        _activeAiProviderMode.value = openApiRegistry.aiDevotionalApi.activeProviderMode
+        _aiState.update {
+            it.copy(
+                statusNoticeTelugu = openApiRegistry.aiDevotionalApi.statusNoticeTelugu,
+                activeProviderLabel = openApiRegistry.aiDevotionalApi.activeProviderLabel
+            )
+        }
+    }
+
     // Full Playlists CRUD (Create, Rename, Add, Remove, Reorder, Delete)
     fun createPlaylist(nameTelugu: String, initialSongId: String? = null) {
         if (nameTelugu.isBlank()) return
@@ -1225,11 +1347,11 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                     timestampMillis = userMsg.timestampMillis
                 )
             )
-            aiService.syncMessageToFirestoreIfSignedIn(userMsg, lang.code)
+            openApiRegistry.aiDevotionalApi.syncMessageIfSignedIn(userMsg, lang.code)
 
             val accumulated = StringBuilder()
             try {
-                aiService.streamDevotionalAnswer(
+                openApiRegistry.aiDevotionalApi.streamDevotionalAnswer(
                     question = trimmed,
                     history = priorHistory,
                     preferredLanguage = lang
@@ -1259,7 +1381,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                         timestampMillis = botMsg.timestampMillis
                     )
                 )
-                aiService.syncMessageToFirestoreIfSignedIn(botMsg, lang.code)
+                openApiRegistry.aiDevotionalApi.syncMessageIfSignedIn(botMsg, lang.code)
 
                 _aiState.update {
                     it.copy(
@@ -1287,13 +1409,15 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                 }
             } catch (e: Exception) {
                 val friendlyError = when {
+                    !isOnline.value ->
+                        "ఇంటర్నెట్ కనెక్షన్ లేదు. ఆఫ్‌లైన్ కథలు మరియు పాటలు అందుబాటులో ఉన్నాయి; AI కోసం ఇంటర్నెట్ ఆన్ చేయండి. (You are offline — reconnect to use the AI Assistant.)"
                     e.message?.contains("timeout", ignoreCase = true) == true ->
                         "AI స్పందన ఆలస్యమైంది. దయచేసి మళ్ళీ ప్రయత్నించండి. (Request timed out — please retry.)"
                     e.message?.contains("Unable to resolve host", ignoreCase = true) == true ||
                         e.message?.contains("network", ignoreCase = true) == true ->
                         "ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి. (Check internet connection and retry.)"
                     else ->
-                        "Firebase AI సేవ తాత్కాలికంగా అందుబాటులో లేదు: ${e.localizedMessage ?: "Unknown error"}"
+                        "AI సేవ తాత్కాలికంగా అందుబాటులో లేదు: ${e.localizedMessage ?: "Unknown error"}"
                 }
                 _aiState.update {
                     it.copy(
@@ -1325,8 +1449,9 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             streamingText = "",
             errorMessage = null,
             lastFailedPrompt = null,
-            isLiveAiEnabled = aiService.isLiveAiEnabled,
-            statusNoticeTelugu = aiService.statusNoticeTelugu
+            isLiveAiEnabled = openApiRegistry.aiDevotionalApi.isLiveAiEnabled,
+            statusNoticeTelugu = openApiRegistry.aiDevotionalApi.statusNoticeTelugu,
+            activeProviderLabel = openApiRegistry.aiDevotionalApi.activeProviderLabel
         )
     }
 
@@ -1335,7 +1460,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         startNewAiChat()
         viewModelScope.launch {
             repository.clearAiChatMessages()
-            aiService.clearFirestoreChatHistoryIfSignedIn()
+            openApiRegistry.aiDevotionalApi.clearRemoteHistoryIfSignedIn()
         }
     }
 
@@ -1484,6 +1609,8 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     override fun onCleared() {
         super.onCleared()
         activeAiJob?.cancel()
+        storyReferenceJob?.cancel()
+        openApiRegistry.release()
         globalAudioController.release()
     }
 }

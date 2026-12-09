@@ -1330,7 +1330,8 @@ class DivyaKathaluSuiteTest {
     fun `firebase ai service enforces rate limiting and Room persists and clears AI chat history`() = runBlocking {
         val aiService = FirebaseAIService(context, maxRequestsPerMinute = 3, minIntervalMs = 1_000L)
         assertTrue(aiService.isLiveAiEnabled)
-        assertEquals("gemini-3.8-flash", FirebaseAIService.MODEL_NAME)
+        assertEquals("gemini-4-hydrogen", FirebaseAIService.MODEL_NAME)
+        assertEquals("gemini-3.5-flash-lite", FirebaseAIService.FALLBACK_MODEL_NAME)
 
         // Rate limit checks
         assertEquals(null, aiService.checkRateLimit(nowMillis = 10_000L))

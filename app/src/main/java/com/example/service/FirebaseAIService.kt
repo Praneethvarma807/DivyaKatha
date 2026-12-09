@@ -6,14 +6,24 @@ import com.example.R
 import com.example.model.AiChatMessage
 import com.example.model.AppLanguage
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -26,13 +36,13 @@ class AiRateLimitException(message: String) : Exception(message)
 /**
  * Production Firebase AI Logic (Gemini) Service for Divya Kathalu Devotional AI Assistant.
  *
- * - Uses Firebase AI Logic (`Firebase.ai`) with `gemini-3.8-flash` — no API key required on device.
- * - Lazily initializes the generative model (`by lazy`) so Firebase/App Check initialization completes first.
- * - Supports Telugu & English multi-turn devotional conversations with streaming responses.
- * - Enforces client-side rate limiting (sliding window + minimum cooldown) to prevent accidental spam.
- * - Syncs chat history to Cloud Firestore (`/users/{userId}/ai_chats/{messageId}`) when the user is
- *   authenticated with Firebase Auth, using the named database from `R.string.firestore_database_id`.
- * - Never returns fake/static fallback answers on network/service failures; errors propagate cleanly to the UI.
+ * - Primary model: `gemini-4-hydrogen` (`ThinkingLevel.LOW`, 25s timeout)
+ * - Automatic failover model: `gemini-3.5-flash-lite` (`ThinkingLevel.MINIMAL`, 35s timeout)
+ *   for transient timeouts, HTTP 429 quota, and HTTP 503/504 overload errors.
+ * - Uses App Check attestation — zero client-side Gemini API keys required.
+ * - Lazily initializes generative models (`by lazy`) after Firebase/App Check init.
+ * - Supports all 6 app languages (Telugu, English, Hindi, Tamil, Kannada, Malayalam)
+ *   with scripture/source references and optional Cloud Firestore history sync.
  */
 class FirebaseAIService(
     private val context: Context,
@@ -42,8 +52,24 @@ class FirebaseAIService(
 
     companion object {
         private const val TAG = "FirebaseAIService"
-        const val MODEL_NAME = "gemini-3.8-flash"
-        private const val REQUEST_TIMEOUT_MS = 60_000L
+        const val MODEL_NAME = "gemini-4-hydrogen"
+        const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
+        private const val PRIMARY_TIMEOUT_MS = 25_000L
+        private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+        private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+        private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+        private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+            "unavailable",
+            "overloaded",
+            "high demand",
+            "resource exhausted",
+            "resource_exhausted",
+            "quota",
+            "rate limit",
+            "too many requests",
+            "deadline exceeded"
+        )
 
         private const val DEVOTIONAL_SYSTEM_PROMPT = """
 You are "Divya Bhakti Sahayakudu" (దివ్య భక్తి సహాయకుడు), a warm, scholarly, respectful spiritual companion inside the Divya Kathalu Telugu devotional app.
@@ -54,29 +80,40 @@ Core expertise:
 - Spiritual guidance, daily devotional practices (Nitya Pooja, Japamala, Vrathams, Ekadasi, Pradosham, Telugu Panchangam significance), temple traditions, and accurate mantras/slokas with clear word-by-word meanings.
 
 Response guidelines:
-- Respond in natural, graceful Telugu when the user writes in Telugu or requests Telugu.
-- Respond in clear, respectful English when the user writes in English (including relevant Sanskrit/Telugu terms where helpful).
-- If the user asks in Tanglish (Telugu written in English script), reply in natural Telugu with a brief English explanation if helpful.
-- Keep answers authentic, uplifting, well-structured, and concise enough to read comfortably on mobile (use short paragraphs or bullet points).
-- Maintain reverence and cultural accuracy. Never fabricate scriptures; if an interpretation varies across traditions, note it gently.
+- Respond in the user's language (Telugu, English, Hindi, Tamil, Kannada, or Malayalam). If the user writes in Tanglish, reply in natural Telugu with a brief English explanation.
+- Include authentic scripture or tradition source references (e.g., Valmiki Ramayanam – Sundara Kanda, Bhagavad Gita 2.47, Potana Bhagavatam) wherever relevant.
+- Keep answers authentic, uplifting, well-structured, and concise enough to read comfortably on mobile.
+- Maintain reverence and cultural accuracy. Never fabricate scriptures; if interpretations vary across traditions, note it gently.
 """
     }
 
     private val requestTimestamps = ArrayDeque<Long>()
 
-    private val generativeModel by lazy {
+    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
-            modelName = MODEL_NAME,
+            modelName = modelName,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            },
             systemInstruction = content {
                 text(DEVOTIONAL_SYSTEM_PROMPT.trimIndent())
             }
         )
+
+    private val primaryModel by lazy {
+        createModel(modelName = MODEL_NAME, level = ThinkingLevel.LOW)
+    }
+
+    private val fallbackModel by lazy {
+        createModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.MINIMAL)
     }
 
     override val isLiveAiEnabled: Boolean = true
 
     override val statusNoticeTelugu: String =
-        "Firebase AI Logic (Gemini) అనుసంధానించబడింది — తెలుగు & English భక్తి ప్రశ్నలు అడగండి."
+        "Firebase AI Logic (Gemini) అనుసంధానించబడింది — తెలుగు, English & బహుభాషా భక్తి ప్రశ్నలు అడగండి."
 
     @Synchronized
     fun checkRateLimit(nowMillis: Long = System.currentTimeMillis()): String? {
@@ -92,6 +129,21 @@ Response guidelines:
         }
         requestTimestamps.addLast(nowMillis)
         return null
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) {
+            return true
+        }
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase()
+            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        }
+        return false
     }
 
     override suspend fun askQuestionTelugu(question: String): BhaktiAiResult {
@@ -128,10 +180,10 @@ Response guidelines:
                 }
             }
 
-        val languageHint = if (preferredLanguage == AppLanguage.TELUGU) {
-            "Respond in natural Telugu unless the user explicitly wrote in English."
-        } else {
-            "Respond in the same language the user used (English or Telugu)."
+        val languageHint = when (preferredLanguage) {
+            AppLanguage.TELUGU -> "Respond in natural Telugu unless the user explicitly wrote in another language."
+            AppLanguage.ENGLISH -> "Respond in clear English (or match the user's language if they wrote in Telugu/Hindi/Tamil/Kannada/Malayalam)."
+            else -> "Respond in ${preferredLanguage.englishName} (${preferredLanguage.nativeName}) unless the user explicitly wrote in another language."
         }
 
         val prompt = if (chatHistory.isEmpty()) {
@@ -140,35 +192,66 @@ Response guidelines:
             trimmed
         }
 
+        var emittedAnyFromPrimary = false
+        var shouldFallback = false
         try {
-            withTimeout(REQUEST_TIMEOUT_MS) {
-                val chat = generativeModel.startChat(history = chatHistory)
-                var receivedAnyChunk = false
+            withTimeout(PRIMARY_TIMEOUT_MS) {
+                val chat = primaryModel.startChat(history = chatHistory)
                 chat.sendMessageStream(prompt).collect { chunk ->
                     val piece = chunk.text
                     if (!piece.isNullOrEmpty()) {
-                        receivedAnyChunk = true
+                        emittedAnyFromPrimary = true
                         emit(piece)
                     }
                 }
-                if (!receivedAnyChunk) {
-                    throw IllegalStateException("AI returned an empty response. Please retry.")
-                }
             }
+            if (!emittedAnyFromPrimary) {
+                shouldFallback = true
+            }
+        } catch (te: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (emittedAnyFromPrimary) throw te
+            Log.w(TAG, "Primary model ($MODEL_NAME) timed out; falling back to $FALLBACK_MODEL_NAME", te)
+            shouldFallback = true
         } catch (ce: CancellationException) {
             throw ce
         } catch (rle: AiRateLimitException) {
             throw rle
         } catch (e: Exception) {
-            Log.e(TAG, "Firebase AI Logic chat failed: ${e.message}", e)
-            throw e
+            if (!emittedAnyFromPrimary && isTransientAiFailure(e)) {
+                Log.w(TAG, "Primary model hit transient error; falling back to $FALLBACK_MODEL_NAME", e)
+                shouldFallback = true
+            } else {
+                Log.e(TAG, "Firebase AI Logic chat failed: ${e.message}", e)
+                throw e
+            }
+        }
+
+        if (shouldFallback) {
+            var emittedAnyFromFallback = false
+            try {
+                withTimeout(FALLBACK_TIMEOUT_MS) {
+                    val fallbackChat = fallbackModel.startChat(history = chatHistory)
+                    fallbackChat.sendMessageStream(prompt).collect { chunk ->
+                        val piece = chunk.text
+                        if (!piece.isNullOrEmpty()) {
+                            emittedAnyFromFallback = true
+                            emit(piece)
+                        }
+                    }
+                }
+                if (!emittedAnyFromFallback) {
+                    throw IllegalStateException("AI returned an empty response. Please retry.")
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.e(TAG, "Fallback model ($FALLBACK_MODEL_NAME) failed: ${e.message}", e)
+                throw e
+            }
         }
     }.flowOn(Dispatchers.IO)
 
-    /**
-     * Syncs a single chat message to Cloud Firestore when the user has an active Firebase Auth session.
-     * Uses the explicitly provisioned database ID from `R.string.firestore_database_id`.
-     */
     suspend fun syncMessageToFirestoreIfSignedIn(message: AiChatMessage, languageCode: String) {
         withContext(Dispatchers.IO) {
             try {
@@ -191,7 +274,6 @@ Response guidelines:
                     .set(payload)
                     .await()
             } catch (e: Exception) {
-                // Non-fatal: Room persistence already holds local chat history
                 Log.w(TAG, "Optional Firestore AI chat sync skipped: ${e.message}")
             }
         }

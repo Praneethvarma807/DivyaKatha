@@ -184,14 +184,10 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val rawRoute = backStack.lastOrNull()
-        ?: if (currentUser != null) AppRoute.Home else AppRoute.Login()
-
-    // Strict authentication-aware routing: unauthenticated users can only view Login, Register, or ForgotPassword
-    val isAuthRoute = rawRoute is AppRoute.Login ||
-        rawRoute is AppRoute.Register ||
-        rawRoute is AppRoute.ForgotPassword
-    val currentRoute = if (currentUser == null && !isAuthRoute) AppRoute.Login() else rawRoute
+    val currentRoute = backStack.lastOrNull() ?: AppRoute.Home
+    val isAuthRoute = currentRoute is AppRoute.Login ||
+        currentRoute is AppRoute.Register ||
+        currentRoute is AppRoute.ForgotPassword
 
     val localAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val activeSong = musicState.currentSong
@@ -223,8 +219,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
     val canHandleBack = !isSplashVisible && !isAuthRestoring && (
         anyFullPlayerOpen ||
             backStack.size > 1 ||
-            (currentUser != null && currentRoute != AppRoute.Home) ||
-            (currentUser == null && currentRoute !is AppRoute.Login)
+            currentRoute != AppRoute.Home
         )
     BackHandler(enabled = canHandleBack) {
         viewModel.navigateBack()
@@ -233,9 +228,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
     val currentPhase = when {
         isSplashVisible -> AppPhase.SPLASH
         isAuthRestoring -> AppPhase.AUTH_RESTORING
-        currentUser == null || currentRoute is AppRoute.Login ||
-            currentRoute is AppRoute.Register ||
-            currentRoute is AppRoute.ForgotPassword -> AppPhase.AUTH
+        isAuthRoute -> AppPhase.AUTH
         else -> AppPhase.MAIN
     }
 
@@ -286,7 +279,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         is AppRoute.Login -> LoginScreen(
                             viewModel = viewModel,
                             prefilledIdentifier = authRoute.prefilledIdentifier,
-                            showBackButton = currentUser != null,
+                            showBackButton = true,
                             onBack = { viewModel.navigateBack() }
                         )
                         is AppRoute.Register -> RegisterScreen(
@@ -304,13 +297,11 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
             }
 
             AppPhase.MAIN -> {
-                // Exact 4 Bottom Navigation Tabs: Home, Stories, Songs, Bhakti 🙏 (strictly when authenticated)
-                val isMainTab = currentUser != null && (
-                    currentRoute is AppRoute.Home ||
-                        currentRoute is AppRoute.Stories ||
-                        currentRoute is AppRoute.Songs ||
-                        (currentRoute is AppRoute.BhakthiAll && backStack.size == 1)
-                    )
+                // Exact 4 Bottom Navigation Tabs: Home, Stories, Songs, Bhakti 🙏
+                val isMainTab = currentRoute is AppRoute.Home ||
+                    currentRoute is AppRoute.Stories ||
+                    currentRoute is AppRoute.Songs ||
+                    (currentRoute is AppRoute.BhakthiAll && backStack.size == 1)
 
     val activeTab = when (currentRoute) {
         is AppRoute.Home -> BottomNavTab.HOME
@@ -320,10 +311,10 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
         else -> BottomNavTab.HOME
     }
 
-    val showMusicMiniBar = currentUser != null && !anyFullPlayerOpen &&
+    val showMusicMiniBar = !anyFullPlayerOpen &&
         globalAudioState.activeChannel == ActiveAudioChannel.MUSIC &&
         musicState.currentSong != null
-    val showStoryMiniBar = currentUser != null && !anyFullPlayerOpen &&
+    val showStoryMiniBar = !anyFullPlayerOpen &&
         globalAudioState.activeChannel == ActiveAudioChannel.NARRATION &&
         narrationState.currentTrack != null
 
@@ -588,6 +579,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                 onVolumeChange = { viewModel.musicService.setVolume(it) },
                 onToggleShuffle = { viewModel.musicService.toggleShuffle() },
                 onCycleRepeat = { viewModel.musicService.cycleRepeatMode() },
+                onSetSleepTimer = { viewModel.musicService.setSleepTimerMinutes(it) },
                 onRetry = { viewModel.musicService.retry() },
                 onAttachLocalAudio = { localAudioPicker.launch(arrayOf("audio/*")) }
             )

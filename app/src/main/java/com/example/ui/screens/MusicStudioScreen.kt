@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -110,6 +112,7 @@ fun MusicStudioScreen(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
+    val downloadedAudio by viewModel.downloadedAudio.collectAsStateWithLifecycle()
 
     val recentSongs = remember(recentlyPlayed) {
         recentlyPlayed
@@ -428,6 +431,7 @@ fun MusicStudioScreen(
                 val isCurrent = musicState.currentSong?.id == song.id
                 val isPlaying = isCurrent && musicState.isPlaying
                 val isFav = favorites.any { it.itemId == song.id }
+                val isOfflineDownloaded = downloadedAudio.any { it.songId == song.id }
                 val expanded = expandedSongId == song.id
                 val hasAudio = viewModel.musicService.hasPlayableAudio(song)
 
@@ -454,12 +458,16 @@ fun MusicStudioScreen(
                                 Text("${song.category.titleTelugu} • ${song.durationLabel}", style = MaterialTheme.typography.labelSmall, color = SaffronOrange)
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = if (hasAudio) DeepMaroon.copy(alpha = 0.12f) else SaffronOrange.copy(alpha = 0.14f)
+                                    color = if (isOfflineDownloaded) SaffronOrange.copy(alpha = 0.16f) else if (hasAudio) DeepMaroon.copy(alpha = 0.12f) else SaffronOrange.copy(alpha = 0.14f)
                                 ) {
                                     Text(
-                                        text = if (hasAudio) "Real MP3" else strings.audioNotAvailableTitle.substringBefore(" ("),
+                                        text = when {
+                                            isOfflineDownloaded -> "Offline Saved"
+                                            hasAudio -> "MP3 Ready"
+                                            else -> strings.audioNotAvailableTitle.substringBefore(" (")
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (hasAudio) DeepMaroon else SaffronOrange,
+                                        color = if (isOfflineDownloaded) SaffronOrange else if (hasAudio) DeepMaroon else SaffronOrange,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -515,6 +523,18 @@ fun MusicStudioScreen(
                                 modifier = Modifier.size(44.dp)
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = strings.addToPlaylistTitle)
+                            }
+                            IconButton(
+                                onClick = { viewModel.toggleDownloadSong(song) },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("song_download_button_${song.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isOfflineDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
+                                    contentDescription = if (isOfflineDownloaded) "Remove offline copy" else "Download for offline listening",
+                                    tint = if (isOfflineDownloaded) SaffronOrange else DeepMaroon
+                                )
                             }
                             IconButton(
                                 onClick = {

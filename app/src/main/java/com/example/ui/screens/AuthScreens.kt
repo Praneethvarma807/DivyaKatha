@@ -350,6 +350,27 @@ fun LoginScreen(
                 testTag = "login_google_button"
             )
         }
+
+        Spacer(Modifier.height(14.dp))
+        OutlinedButton(
+            onClick = {
+                keyboardController?.hide()
+                viewModel.clearAuthMessages()
+                viewModel.navigateTo(AppRoute.Home)
+            },
+            enabled = !isBusy,
+            border = BorderStroke(1.dp, AuthGoldOutline),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("login_continue_guest_button")
+        ) {
+            Text(
+                text = if (isTelugu) "అతిథిగా కథలు & పాటలు చూడండి" else "Continue as Guest • Browse Stories",
+                color = DivineIndigo,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 

@@ -72,6 +72,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import com.example.api.AiProviderMode
 import com.example.model.AppLanguage
 import com.example.ui.components.DevotionalTopBar
 import com.example.ui.theme.BrightGold
@@ -93,6 +96,9 @@ fun AiAssistantScreen(
     val devotional = LocalDevotionalColors.current
     val aiState by viewModel.aiState.collectAsStateWithLifecycle()
     val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val activeProviderMode by viewModel.activeAiProviderMode.collectAsStateWithLifecycle()
+    val isOpenAiConfigured = remember(viewModel) { viewModel.openApiRegistry.aiDevotionalApi.isOpenAiAvailable() }
     val isTelugu = selectedLanguage == AppLanguage.TELUGU
     val listState = rememberLazyListState()
 
@@ -233,7 +239,7 @@ fun AiAssistantScreen(
             }
         )
 
-        // Live Firebase AI Status Banner
+        // Live AI Provider & Connectivity Status Banner
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = devotional.cardHighlight,
@@ -242,24 +248,54 @@ fun AiAssistantScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF2E7D32))
-                )
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = DeepMaroon, modifier = Modifier.size(18.dp))
-                Text(
-                    text = aiState.statusNoticeTelugu,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TempleMaroonDark,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (isOnline) Color(0xFF2E7D32) else SaffronOrange)
+                    )
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = DeepMaroon, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = if (!isOnline) {
+                            if (isTelugu) "ఆఫ్‌లైన్ • AI సహాయకుడి కోసం ఇంటర్నెట్ కనెక్ట్ చేయండి" else "Offline • Reconnect to ask the AI Devotional Assistant"
+                        } else {
+                            aiState.statusNoticeTelugu
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TempleMaroonDark,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (isOpenAiConfigured) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = activeProviderMode == AiProviderMode.FIREBASE_AI_LOGIC,
+                            onClick = { viewModel.setAiProviderMode(AiProviderMode.FIREBASE_AI_LOGIC) },
+                            label = { Text("Gemini (Firebase AI)", style = MaterialTheme.typography.labelSmall) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DeepMaroon,
+                                selectedLabelColor = BrightGold
+                            )
+                        )
+                        FilterChip(
+                            selected = activeProviderMode == AiProviderMode.OPENAI_COMPATIBLE_REST,
+                            onClick = { viewModel.setAiProviderMode(AiProviderMode.OPENAI_COMPATIBLE_REST) },
+                            label = { Text("OpenAI", style = MaterialTheme.typography.labelSmall) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DeepMaroon,
+                                selectedLabelColor = BrightGold
+                            )
+                        )
+                    }
+                }
             }
         }
 

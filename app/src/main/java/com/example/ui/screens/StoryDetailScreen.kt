@@ -128,6 +128,7 @@ fun StoryDetailScreen(
     val downloads by viewModel.downloadedStories.collectAsStateWithLifecycle()
     val narrationState by viewModel.storyNarrationState.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
+    val storyReference by viewModel.activeStoryReference.collectAsStateWithLifecycle()
 
     val recommendations = remember(story.id) {
         viewModel.repository.getRecommendationsForStory(story)
@@ -177,6 +178,10 @@ fun StoryDetailScreen(
 
     LaunchedEffect(story.id, selectedChapter.id, selectedEpisode.id) {
         viewModel.markEpisodeRead(story, selectedChapter.id, selectedEpisode)
+    }
+
+    LaunchedEffect(story.id, selectedLanguage) {
+        viewModel.loadStoryOpenApiReference(story)
     }
 
     val isStoryFav = favorites.any { it.itemId == story.id }
@@ -438,10 +443,10 @@ fun StoryDetailScreen(
                 }
             }
 
-            // Inline Story Audio Player Card (Play/Pause/Resume/Stop, 0.75x-1.5x Speed, Progress & Seek, Auto-Next)
+            // Inline Story Audio Player Card (Play/Pause/Resume/Stop, 0.75x-2x Speed, Sleep Timer, Progress & Seek, Auto-Next)
             if (isThisEpisodeLoaded) {
                 item {
-                    val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f)
+                    val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
                     val totalMs = narrationState.durationMs.coerceAtLeast(1L)
                     val posMs = narrationState.currentPositionMs.coerceIn(0L, totalMs)
                     val isTeluguUi = selectedLanguage == AppLanguage.TELUGU
@@ -595,6 +600,30 @@ fun StoryDetailScreen(
                                             selectedLabelColor = SoftIvory,
                                             labelColor = SoftIvory
                                         )
+                                    )
+                                }
+                                item {
+                                    val remSec = narrationState.sleepTimerRemainingSec
+                                    val nextMinutes = when {
+                                        remSec <= 0 -> 15
+                                        remSec <= 15 * 60 -> 30
+                                        else -> 0
+                                    }
+                                    val timerLabel = if (remSec > 0) {
+                                        "${(remSec + 59) / 60}m"
+                                    } else {
+                                        if (isTeluguUi) "స్లీప్" else "Sleep"
+                                    }
+                                    FilterChip(
+                                        selected = remSec > 0,
+                                        onClick = { viewModel.storyNarrationService.setSleepTimerMinutes(nextMinutes) },
+                                        label = { Text(timerLabel, style = MaterialTheme.typography.labelSmall) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = BrightGold,
+                                            selectedLabelColor = TempleMaroonDark,
+                                            labelColor = SoftIvory
+                                        ),
+                                        modifier = Modifier.testTag("story_inline_sleep_timer_chip")
                                     )
                                 }
                             }
@@ -798,7 +827,53 @@ fun StoryDetailScreen(
                 }
             }
 
-            // Previous / Next Episode Navigation Buttons
+            // Cached Open API Sacred Context Card
+            storyReference?.let { ref ->
+                if (ref.summary.isNotBlank()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, devotional.goldBorder.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("story_open_api_reference_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (selectedLanguage == AppLanguage.TELUGU) "శాస్త్రీయ నేపథ్యం" else "Sacred Reference",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = DeepMaroon,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (ref.isFromCacheOrOffline) "${ref.sourceName} • Offline" else ref.sourceName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SaffronOrange
+                                    )
+                                }
+                                Text(
+                                    text = ref.summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Previous / Next Episode Navigation Buttons (seamlessly continues narration when active)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -807,9 +882,13 @@ fun StoryDetailScreen(
                     OutlinedButton(
                         onClick = {
                             if (currentFlatIndex > 0) {
+                                val wasPlaying = isThisEpisodePlaying
                                 val (prevChId, prevEp) = flatEpisodes[currentFlatIndex - 1]
                                 selectedChapterId = prevChId
                                 selectedEpisodeId = prevEp.id
+                                if (wasPlaying) {
+                                    viewModel.playStoryEpisode(story, prevEp, 0, 0L, narrationLanguage)
+                                }
                             }
                         },
                         enabled = currentFlatIndex > 0,
@@ -822,9 +901,13 @@ fun StoryDetailScreen(
                     Button(
                         onClick = {
                             if (currentFlatIndex < flatEpisodes.lastIndex) {
+                                val wasPlaying = isThisEpisodePlaying
                                 val (nextChId, nextEp) = flatEpisodes[currentFlatIndex + 1]
                                 selectedChapterId = nextChId
                                 selectedEpisodeId = nextEp.id
+                                if (wasPlaying) {
+                                    viewModel.playStoryEpisode(story, nextEp, 0, 0L, narrationLanguage)
+                                }
                             }
                         },
                         enabled = currentFlatIndex < flatEpisodes.lastIndex,

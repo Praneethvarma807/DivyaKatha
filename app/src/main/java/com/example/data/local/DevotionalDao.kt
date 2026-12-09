@@ -209,7 +209,30 @@ interface DevotionalDao {
 
     @Query("DELETE FROM ai_chat_messages")
     suspend fun clearAiChatMessages()
+
+    // Open API Persistent Response Cache (Offline-first TTL cache)
+    @Query("SELECT * FROM api_response_cache WHERE cacheKey = :cacheKey LIMIT 1")
+    suspend fun getApiCache(cacheKey: String): ApiCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertApiCache(entry: ApiCacheEntity)
+
+    @Query("DELETE FROM api_response_cache WHERE expiresAt < :nowMillis")
+    suspend fun pruneExpiredApiCache(nowMillis: Long)
+
+    @Query("DELETE FROM api_response_cache")
+    suspend fun clearApiCache()
+
+    // Offline Downloaded Devotional Songs
+    @Query("SELECT * FROM downloaded_audio ORDER BY downloadedAt DESC")
+    fun observeDownloadedAudio(): Flow<List<DownloadedAudioEntity>>
+
+    @Query("SELECT * FROM downloaded_audio WHERE songId = :songId LIMIT 1")
+    suspend fun getDownloadedAudio(songId: String): DownloadedAudioEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDownloadedAudio(audio: DownloadedAudioEntity)
+
+    @Query("DELETE FROM downloaded_audio WHERE songId = :songId")
+    suspend fun deleteDownloadedAudio(songId: String)
 }
-
-
-

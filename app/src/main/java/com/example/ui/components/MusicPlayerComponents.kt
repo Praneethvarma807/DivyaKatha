@@ -38,9 +38,12 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -213,6 +216,7 @@ fun FullScreenMusicPlayerOverlay(
     onVolumeChange: (Float) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onSetSleepTimer: (Int) -> Unit = {},
     onRetry: () -> Unit,
     onAttachLocalAudio: () -> Unit
 ) {
@@ -460,6 +464,49 @@ fun FullScreenMusicPlayerOverlay(
             }
 
             Spacer(Modifier.height(10.dp))
+
+            // Sleep Timer Chips (Off / 10m / 15m / 30m)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("music_sleep_timer_row"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Bedtime, contentDescription = "Sleep Timer", tint = BrightGold, modifier = Modifier.size(18.dp))
+                val timerOptions = listOf(0, 10, 15, 30)
+                timerOptions.forEach { mins ->
+                    val isSelected = if (mins == 0) {
+                        musicState.sleepTimerRemainingSec <= 0
+                    } else {
+                        musicState.sleepTimerRemainingSec > 0 && ((musicState.sleepTimerRemainingSec + 59) / 60) in (mins - 2)..mins
+                    }
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSetSleepTimer(mins) },
+                        label = {
+                            Text(
+                                text = if (mins == 0) "Off" else "${mins}m",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BrightGold,
+                            selectedLabelColor = TempleMaroonDark,
+                            labelColor = SoftIvory
+                        )
+                    )
+                }
+                if (musicState.sleepTimerRemainingSec > 0) {
+                    Text(
+                        text = formatDurationMs(musicState.sleepTimerRemainingSec * 1000L),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BrightGold
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
 
             // Separate Optional Lyrics Viewer (NEVER read aloud by TTS)
             TextButton(onClick = { showLyrics = !showLyrics }) {

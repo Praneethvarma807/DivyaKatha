@@ -4,6 +4,7 @@ import com.example.data.local.AiChatMessageEntity
 import com.example.data.local.AudioProgressEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.DevotionalDao
+import com.example.data.local.DownloadedAudioEntity
 import com.example.data.local.DownloadedStoryEntity
 import com.example.data.local.DownloadedWallpaperEntity
 import com.example.data.local.FavoriteEntity
@@ -124,6 +125,7 @@ class DevotionalRepository(private val dao: DevotionalDao) {
     val mantraSessions: Flow<List<MantraSessionEntity>> = dao.observeMantraSessions()
     val quizAttempts: Flow<List<QuizAttemptEntity>> = dao.observeQuizAttempts()
     val downloadedStories: Flow<List<DownloadedStoryEntity>> = dao.observeDownloadedStories()
+    val downloadedAudio: Flow<List<DownloadedAudioEntity>> = dao.observeDownloadedAudio()
     val downloadedWallpapers: Flow<List<DownloadedWallpaperEntity>> = dao.observeDownloadedWallpapers()
     val recentlyPlayed: Flow<List<RecentlyPlayedEntity>> = dao.observeRecentlyPlayed()
     val playlists: Flow<List<PlaylistEntity>> = dao.observePlaylists()
@@ -288,6 +290,12 @@ class DevotionalRepository(private val dao: DevotionalDao) {
     suspend fun deleteDownload(storyId: String) = dao.deleteDownloadedStory(storyId)
 
     suspend fun clearAllDownloads() = dao.clearAllDownloads()
+
+    suspend fun saveDownloadedAudio(entity: DownloadedAudioEntity) = dao.upsertDownloadedAudio(entity)
+
+    suspend fun deleteDownloadedAudio(songId: String) = dao.deleteDownloadedAudio(songId)
+
+    suspend fun getDownloadedAudio(songId: String): DownloadedAudioEntity? = dao.getDownloadedAudio(songId)
 
     // Full Playlist CRUD: Create, Rename, Delete, Add Song, Remove Song, Reorder Songs
     suspend fun createPlaylist(nameTelugu: String, songIds: List<String>) {

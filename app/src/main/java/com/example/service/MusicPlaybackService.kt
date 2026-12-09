@@ -1,16 +1,17 @@
 package com.example.service
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.media.MediaPlayer
 import android.net.Uri
-import android.os.Build
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import com.example.data.SongLibrary
 import com.example.model.DevotionalSong
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class MusicRepeatMode {
     OFF,
@@ -46,19 +48,22 @@ data class MusicPlayerState(
     val volume: Float = 1.0f,
     val repeatMode: MusicRepeatMode = MusicRepeatMode.OFF,
     val shuffleEnabled: Boolean = false,
+    val sleepTimerRemainingSec: Int = 0,
     val isAudioUnavailable: Boolean = false,
     val errorMessage: String? = null,
-    val attachedLocalAudioUris: Map<String, String> = emptyMap()
+    val attachedLocalAudioUris: Map<String, String> = emptyMap(),
+    val downloadedAudioPaths: Map<String, String> = emptyMap()
 )
 
 /**
- * Dedicated Devotional Music Playback Engine using Android MediaPlayer.
- * - Strictly plays real authorized audio sources (MP3, AAC, M4A, OGG, WAV via HTTP/HTTPS or local URI).
- * - NEVER invokes Text-to-Speech (TTS) and NEVER reads song lyrics aloud.
- * - Guards all MediaPlayer callbacks with [activeSessionId] and clears listeners on release so rapid
- *   track switching never causes stale callbacks or overlapping audio.
- * - Reports "Audio Not Available" honestly when a song has no authorized audio URL/URI attached,
- *   without fabricating fake playback progress or fake audio URLs.
+ * Production Devotional Music Playback Engine powered by Jetpack Media3 [ExoPlayer].
+ *
+ * - Strictly plays authorized audio assets (bundled `res/raw/` MP3 files, downloaded offline files,
+ *   user-attached local audio URIs, or HTTPS audio streams).
+ * - NEVER invokes Text-to-Speech (TTS) for songs.
+ * - Handles audio focus & headphone/Bluetooth becoming-noisy pause automatically via ExoPlayer.
+ * - Guards all player callbacks with [activeSessionId] so rapid switching never overlaps audio.
+ * - Supports Shuffle, Repeat (OFF / ALL / ONE), Queue Management, Sleep Timer, and Offline playback.
  */
 class MusicPlaybackService(
     private val context: Context,
@@ -69,12 +74,12 @@ class MusicPlaybackService(
         private const val TAG = "MusicPlaybackService"
     }
 
+    private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private var focusRequest: AudioFocusRequest? = null
-    private var mediaPlayer: MediaPlayer? = null
+
+    private var exoPlayer: ExoPlayer? = null
     private var progressJob: Job? = null
-    private var noisyReceiverRegistered = false
+    private var sleepTimerJob: Job? = null
 
     @Volatile
     private var activeSessionId: Long = 0L
@@ -82,12 +87,98 @@ class MusicPlaybackService(
     private val _state = MutableStateFlow(MusicPlayerState())
     val state: StateFlow<MusicPlayerState> = _state.asStateFlow()
 
-    private val becomingNoisyReceiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-                Log.i(TAG, "Headphones/audio output disconnected; pausing music playback.")
-                pause()
+    private val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val cur = _state.value
+            val player = exoPlayer ?: return
+            when (playbackState) {
+                Player.STATE_BUFFERING -> {
+                    _state.update { it.copy(isBuffering = true, isLoading = !it.isPlaying) }
+                }
+                Player.STATE_READY -> {
+                    val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: cur.durationMs
+                    val pos = player.currentPosition.coerceAtLeast(0L)
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            isBuffering = false,
+                            durationMs = dur,
+                            currentPositionMs = pos,
+                            isPlaying = player.isPlaying,
+                            isPaused = !player.isPlaying && cur.currentSong != null,
+                            errorMessage = null
+                        )
+                    }
+                    if (player.isPlaying) {
+                        startProgressTicker(activeSessionId)
+                    }
+                }
+                Player.STATE_ENDED -> {
+                    stopProgressTicker()
+                    handleSongCompleted()
+                }
+                Player.STATE_IDLE -> {
+                    stopProgressTicker()
+                }
             }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val cur = _state.value
+            if (cur.currentSong == null) return
+            val pos = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: cur.currentPositionMs
+            val dur = exoPlayer?.duration?.takeIf { it != C.TIME_UNSET && it > 0L } ?: cur.durationMs
+            _state.update {
+                it.copy(
+                    isPlaying = isPlaying,
+                    isPaused = !isPlaying && !it.isLoading && it.errorMessage == null,
+                    currentPositionMs = pos,
+                    durationMs = dur
+                )
+            }
+            if (isPlaying) {
+                startProgressTicker(activeSessionId)
+            } else {
+                stopProgressTicker()
+                cur.currentSong.let { onProgressPersist(it, pos, dur) }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val cur = _state.value
+            Log.e(TAG, "ExoPlayer error for songId=${cur.currentSong?.id}: ${error.errorCodeName} (${error.message})", error)
+            stopProgressTicker()
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isPaused = false,
+                    isLoading = false,
+                    isBuffering = false,
+                    errorMessage = "Audio playback error (${error.errorCodeName}). Please check source or retry."
+                )
+            }
+        }
+    }
+
+    private fun getOrCreateExoPlayer(): ExoPlayer? {
+        exoPlayer?.let { return it }
+        return try {
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build()
+            ExoPlayer.Builder(appContext)
+                .setAudioAttributes(audioAttrs, true) // automatic AudioFocus handling
+                .setHandleAudioBecomingNoisy(true) // automatic headphone/Bluetooth disconnect pause
+                .build()
+                .apply {
+                    addListener(playerListener)
+                    volume = _state.value.volume
+                }
+                .also { exoPlayer = it }
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to create Media3 ExoPlayer: ${e.message}", e)
+            null
         }
     }
 
@@ -97,9 +188,21 @@ class MusicPlaybackService(
         }
     }
 
+    fun updateDownloadedAudioMap(downloaded: Map<String, String>) {
+        _state.update { cur ->
+            cur.copy(downloadedAudioPaths = downloaded)
+        }
+    }
+
     fun resolvedAudioSource(song: DevotionalSong): String? {
         val localUri = _state.value.attachedLocalAudioUris[song.id]
         if (!localUri.isNullOrBlank()) return localUri
+
+        val offlinePath = _state.value.downloadedAudioPaths[song.id]
+        if (!offlinePath.isNullOrBlank() && File(offlinePath).exists()) {
+            return Uri.fromFile(File(offlinePath)).toString()
+        }
+
         return song.audioUrl?.takeIf { it.isNotBlank() }
     }
 
@@ -122,6 +225,7 @@ class MusicPlaybackService(
         }
     }
 
+    @OptIn(UnstableApi::class)
     fun playSong(
         song: DevotionalSong,
         queue: List<DevotionalSong> = listOf(song),
@@ -132,13 +236,13 @@ class MusicPlaybackService(
         val idx = effectiveQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         val source = resolvedAudioSource(song)
 
-        // Always stop & detach previous playback instance first AND notify coordinator
-        // so any currently playing/loading story narration stops immediately.
+        // Stop any other active audio engine (story narration / visual story) before starting music
         onWillStartPlayback()
-        releaseMediaPlayerOnly()
+        stopProgressTicker()
 
         if (source.isNullOrBlank()) {
-            Log.w(TAG, "session=$sessionId: Audio unavailable for songId=${song.id}: no authorized audio URL or local file attached.")
+            runCatching { exoPlayer?.stop(); exoPlayer?.clearMediaItems() }
+            Log.w(TAG, "session=$sessionId: Audio unavailable for songId=${song.id}")
             _state.update {
                 it.copy(
                     currentSong = song,
@@ -158,9 +262,6 @@ class MusicPlaybackService(
             return
         }
 
-        requestAudioFocus()
-        registerNoisyReceiver()
-
         _state.update {
             it.copy(
                 currentSong = song,
@@ -178,115 +279,56 @@ class MusicPlaybackService(
             )
         }
 
+        val player = getOrCreateExoPlayer()
+        if (player == null) {
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    isBuffering = false,
+                    errorMessage = "Audio playback engine could not be initialized on this device."
+                )
+            }
+            return
+        }
+
         try {
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            val bundledRawResId = SongLibrary.resolveRawResIdFromUri(source)
+            val resolvedUri: Uri = if (bundledRawResId != null) {
+                Uri.parse("android.resource://${appContext.packageName}/$bundledRawResId")
+            } else {
+                Uri.parse(source)
+            }
+
+            val mediaItem = MediaItem.Builder()
+                .setMediaId(song.id)
+                .setUri(resolvedUri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(song.titleTelugu)
+                        .setArtist(song.artistOrComposerTelugu)
+                        .setAlbumTitle("Divya Kathalu Devotional")
                         .build()
                 )
-                val vol = _state.value.volume
-                setVolume(vol, vol)
+                .build()
 
-                val bundledRawResId = SongLibrary.resolveRawResIdFromUri(source)
-                if (bundledRawResId != null) {
-                    val afd = context.resources.openRawResourceFd(bundledRawResId)
-                        ?: throw IllegalStateException("Bundled devotional audio resource not found.")
-                    try {
-                        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                    } finally {
-                        try {
-                            afd.close()
-                        } catch (_: Exception) {
-                        }
-                    }
-                } else if (source.startsWith("http://", ignoreCase = true) || source.startsWith("https://", ignoreCase = true)) {
-                    setDataSource(source)
-                } else {
-                    setDataSource(context.applicationContext, Uri.parse(source))
-                }
-
-                setOnPreparedListener { mp ->
-                    if (sessionId != activeSessionId) {
-                        safelyDisposePlayer(mp)
-                        return@setOnPreparedListener
-                    }
-                    val dur = mp.duration.toLong().coerceAtLeast(0L)
-                    if (startPositionMs > 0L && (dur == 0L || startPositionMs < dur)) {
-                        mp.seekTo(startPositionMs.toInt())
-                    }
-                    val currentVol = _state.value.volume
-                    mp.setVolume(currentVol, currentVol)
-                    mp.start()
-                    _state.update {
-                        it.copy(
-                            isPlaying = true,
-                            isPaused = false,
-                            isLoading = false,
-                            isBuffering = false,
-                            durationMs = dur,
-                            currentPositionMs = mp.currentPosition.toLong().coerceAtLeast(0L),
-                            errorMessage = null
-                        )
-                    }
-                    startProgressTicker(sessionId)
-                }
-
-                setOnInfoListener { _, what, _ ->
-                    if (sessionId != activeSessionId) return@setOnInfoListener true
-                    when (what) {
-                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
-                            _state.update { it.copy(isBuffering = true) }
-                            true
-                        }
-                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
-                            _state.update { it.copy(isBuffering = false) }
-                            true
-                        }
-                        else -> false
-                    }
-                }
-
-                setOnCompletionListener {
-                    if (sessionId != activeSessionId) return@setOnCompletionListener
-                    stopProgressTicker()
-                    handleSongCompleted()
-                }
-
-                setOnErrorListener { mp, what, extra ->
-                    if (sessionId != activeSessionId) {
-                        safelyDisposePlayer(mp)
-                        return@setOnErrorListener true
-                    }
-                    Log.e(TAG, "session=$sessionId: MediaPlayer error for songId=${song.id} (what=$what, extra=$extra)")
-                    stopProgressTicker()
-                    releaseMediaPlayerOnly()
-                    _state.update {
-                        it.copy(
-                            isPlaying = false,
-                            isPaused = false,
-                            isLoading = false,
-                            isBuffering = false,
-                            errorMessage = "Audio playback failed (code $what/$extra). Please check audio source or network connection and retry."
-                        )
-                    }
-                    true
-                }
-
-                prepareAsync()
+            player.stop()
+            player.clearMediaItems()
+            player.setMediaItem(mediaItem)
+            player.volume = _state.value.volume
+            player.prepare()
+            if (startPositionMs > 0L) {
+                player.seekTo(startPositionMs.coerceAtLeast(0L))
             }
-            mediaPlayer = player
+            player.playWhenReady = true
         } catch (e: Exception) {
-            Log.e(TAG, "session=$sessionId: Failed to initialize MediaPlayer for songId=${song.id}: ${e.message}", e)
-            releaseMediaPlayerOnly()
+            Log.e(TAG, "session=$sessionId: Failed to start ExoPlayer for songId=${song.id}: ${e.message}", e)
             _state.update {
                 it.copy(
                     isPlaying = false,
                     isPaused = false,
                     isLoading = false,
                     isBuffering = false,
-                    errorMessage = e.localizedMessage ?: "Unable to load audio source."
+                    errorMessage = e.localizedMessage ?: "Unable to load devotional audio."
                 )
             }
         }
@@ -303,22 +345,20 @@ class MusicPlaybackService(
         val song = cur.currentSong ?: return
         when {
             cur.isPlaying -> pause()
-            cur.isPaused && mediaPlayer != null -> resume()
+            cur.isPaused && exoPlayer != null -> resume()
             else -> playSong(song, cur.queue, cur.currentPositionMs)
         }
     }
 
     fun pause() {
-        val mp = mediaPlayer
-        if (mp != null) {
+        val player = exoPlayer
+        if (player != null) {
             try {
-                if (mp.isPlaying) {
-                    mp.pause()
-                }
-                val pos = mp.currentPosition.toLong().coerceAtLeast(0L)
-                val dur = mp.duration.toLong().coerceAtLeast(0L)
+                player.pause()
+                val pos = player.currentPosition.coerceAtLeast(0L)
+                val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: _state.value.durationMs
                 _state.value.currentSong?.let { onProgressPersist(it, pos, dur) }
-                _state.update { it.copy(isPlaying = false, isPaused = true, currentPositionMs = pos) }
+                _state.update { it.copy(isPlaying = false, isPaused = true, currentPositionMs = pos, durationMs = dur) }
             } catch (e: Exception) {
                 Log.w(TAG, "Pause failed: ${e.message}")
             }
@@ -329,17 +369,14 @@ class MusicPlaybackService(
     }
 
     fun resume() {
-        val mp = mediaPlayer ?: run {
+        val player = exoPlayer ?: run {
             _state.value.currentSong?.let { playSong(it, _state.value.queue, _state.value.currentPositionMs) }
             return
         }
         onWillStartPlayback()
-        requestAudioFocus()
-        registerNoisyReceiver()
         try {
-            val vol = _state.value.volume
-            mp.setVolume(vol, vol)
-            mp.start()
+            player.volume = _state.value.volume
+            player.play()
             _state.update { it.copy(isPlaying = true, isPaused = false, errorMessage = null) }
             startProgressTicker(activeSessionId)
         } catch (e: Exception) {
@@ -352,16 +389,22 @@ class MusicPlaybackService(
         activeSessionId++
         val cur = _state.value
         cur.currentSong?.let { onProgressPersist(it, 0L, cur.durationMs) }
-        releaseMediaPlayerOnly()
-        abandonAudioFocus()
-        unregisterNoisyReceiver()
+        stopProgressTicker()
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        try {
+            exoPlayer?.stop()
+            exoPlayer?.clearMediaItems()
+        } catch (_: Exception) {
+        }
         _state.update {
             it.copy(
                 isPlaying = false,
                 isPaused = false,
                 isLoading = false,
                 isBuffering = false,
-                currentPositionMs = 0L
+                currentPositionMs = 0L,
+                sleepTimerRemainingSec = 0
             )
         }
     }
@@ -372,11 +415,11 @@ class MusicPlaybackService(
     }
 
     fun seekTo(positionMs: Long) {
-        val mp = mediaPlayer ?: return
+        val player = exoPlayer ?: return
         val dur = _state.value.durationMs
         val clamped = if (dur > 0L) positionMs.coerceIn(0L, dur) else positionMs.coerceAtLeast(0L)
         try {
-            mp.seekTo(clamped.toInt())
+            player.seekTo(clamped)
             _state.update { it.copy(currentPositionMs = clamped) }
             _state.value.currentSong?.let { onProgressPersist(it, clamped, dur) }
         } catch (e: Exception) {
@@ -388,7 +431,7 @@ class MusicPlaybackService(
         val clamped = volume.coerceIn(0f, 1f)
         _state.update { it.copy(volume = clamped) }
         try {
-            mediaPlayer?.setVolume(clamped, clamped)
+            exoPlayer?.volume = clamped
         } catch (_: Exception) {
         }
     }
@@ -405,6 +448,27 @@ class MusicPlaybackService(
                 MusicRepeatMode.ONE -> MusicRepeatMode.OFF
             }
             cur.copy(repeatMode = next)
+        }
+    }
+
+    fun setSleepTimerMinutes(minutes: Int) {
+        sleepTimerJob?.cancel()
+        if (minutes <= 0) {
+            _state.update { it.copy(sleepTimerRemainingSec = 0) }
+            return
+        }
+        val totalSec = minutes * 60
+        _state.update { it.copy(sleepTimerRemainingSec = totalSec) }
+        sleepTimerJob = scope.launch {
+            var remaining = totalSec
+            while (remaining > 0 && isActive) {
+                delay(1_000L)
+                remaining--
+                _state.update { it.copy(sleepTimerRemainingSec = remaining) }
+            }
+            if (remaining <= 0) {
+                pause()
+            }
         }
     }
 
@@ -426,7 +490,7 @@ class MusicPlaybackService(
     fun playPrevious() {
         val cur = _state.value
         if (cur.queue.isEmpty()) return
-        if (cur.currentPositionMs > 3000L && mediaPlayer != null) {
+        if (cur.currentPositionMs > 3_000L && exoPlayer != null) {
             seekTo(0L)
             return
         }
@@ -452,7 +516,6 @@ class MusicPlaybackService(
                     playNext()
                 } else {
                     _state.update { it.copy(isPlaying = false, isPaused = false, currentPositionMs = 0L) }
-                    abandonAudioFocus()
                 }
             }
         }
@@ -463,11 +526,11 @@ class MusicPlaybackService(
         progressJob = scope.launch {
             var tick = 0
             while (isActive && sessionId == activeSessionId) {
-                val mp = mediaPlayer
-                if (mp != null && _state.value.isPlaying) {
+                val player = exoPlayer
+                if (player != null && _state.value.isPlaying) {
                     try {
-                        val pos = mp.currentPosition.toLong().coerceAtLeast(0L)
-                        val dur = mp.duration.toLong().coerceAtLeast(_state.value.durationMs)
+                        val pos = player.currentPosition.coerceAtLeast(0L)
+                        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: _state.value.durationMs
                         _state.update { it.copy(currentPositionMs = pos, durationMs = dur) }
                         if (tick % 5 == 0) {
                             _state.value.currentSong?.let { onProgressPersist(it, pos, dur) }
@@ -486,98 +549,14 @@ class MusicPlaybackService(
         progressJob = null
     }
 
-    private fun safelyDisposePlayer(mp: MediaPlayer) {
-        try {
-            mp.setOnPreparedListener(null)
-            mp.setOnInfoListener(null)
-            mp.setOnCompletionListener(null)
-            mp.setOnErrorListener(null)
-        } catch (_: Exception) {
-        }
-        try {
-            if (mp.isPlaying) mp.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            mp.reset()
-            mp.release()
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun releaseMediaPlayerOnly() {
-        stopProgressTicker()
-        val old = mediaPlayer
-        mediaPlayer = null
-        if (old != null) {
-            safelyDisposePlayer(old)
-        }
-    }
-
-    private fun requestAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setOnAudioFocusChangeListener { change ->
-                    when (change) {
-                        AudioManager.AUDIOFOCUS_LOSS,
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> scope.launch { pause() }
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                            try {
-                                mediaPlayer?.setVolume(_state.value.volume * 0.25f, _state.value.volume * 0.25f)
-                            } catch (_: Exception) {
-                            }
-                        }
-                        AudioManager.AUDIOFOCUS_GAIN -> {
-                            try {
-                                mediaPlayer?.setVolume(_state.value.volume, _state.value.volume)
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                }
-                .build()
-            focusRequest = req
-            audioManager.requestAudioFocus(req)
-        }
-    }
-
-    private fun abandonAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-        }
-    }
-
-    private fun registerNoisyReceiver() {
-        if (noisyReceiverRegistered) return
-        try {
-            val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.applicationContext.registerReceiver(becomingNoisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                context.applicationContext.registerReceiver(becomingNoisyReceiver, filter)
-            }
-            noisyReceiverRegistered = true
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun unregisterNoisyReceiver() {
-        if (!noisyReceiverRegistered) return
-        try {
-            context.applicationContext.unregisterReceiver(becomingNoisyReceiver)
-        } catch (_: Exception) {
-        }
-        noisyReceiverRegistered = false
-    }
-
     fun release() {
         stop()
+        try {
+            exoPlayer?.removeListener(playerListener)
+            exoPlayer?.release()
+        } catch (_: Exception) {
+        }
+        exoPlayer = null
         scope.cancel()
     }
 }

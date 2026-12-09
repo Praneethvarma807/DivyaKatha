@@ -119,16 +119,79 @@ class GlobalAudioController(
         soundEffects = soundEffects
     )
 
+    private val appContext = context.applicationContext
+    private var lastNotificationSignature: String = ""
+
     private val _globalState = MutableStateFlow(GlobalAudioState())
     val globalState: StateFlow<GlobalAudioState> = _globalState.asStateFlow()
 
     init {
+        DevotionalMediaPlaybackService.attachBridge(object : DevotionalMediaPlaybackService.Companion.TransportBridge {
+            override fun onMediaPlayPause() {
+                scope.launch { togglePlayPause() }
+            }
+
+            override fun onMediaNext() {
+                scope.launch {
+                    when (activeChannel) {
+                        ActiveAudioChannel.MUSIC -> musicService.playNext()
+                        ActiveAudioChannel.NARRATION,
+                        ActiveAudioChannel.VISUAL_STORY -> storyNarrationService.nextSentence()
+                        ActiveAudioChannel.NONE -> Unit
+                    }
+                }
+            }
+
+            override fun onMediaPrevious() {
+                scope.launch {
+                    when (activeChannel) {
+                        ActiveAudioChannel.MUSIC -> musicService.playPrevious()
+                        ActiveAudioChannel.NARRATION,
+                        ActiveAudioChannel.VISUAL_STORY -> storyNarrationService.previousSentence()
+                        ActiveAudioChannel.NONE -> Unit
+                    }
+                }
+            }
+
+            override fun onMediaStop() {
+                scope.launch { stopAll() }
+            }
+        })
+
         scope.launch {
             combine(storyNarrationService.state, musicService.state) { narration, music ->
                 buildGlobalState(narration, music)
             }.collect { unified ->
                 _globalState.value = unified
+                syncMediaPlaybackNotification(unified)
             }
+        }
+    }
+
+    private fun syncMediaPlaybackNotification(state: GlobalAudioState) {
+        if (state.activeChannel == ActiveAudioChannel.NONE ||
+            state.status == GlobalAudioStatus.IDLE ||
+            state.status == GlobalAudioStatus.COMPLETED ||
+            state.titleTelugu.isBlank()
+        ) {
+            if (lastNotificationSignature.isNotEmpty()) {
+                lastNotificationSignature = ""
+                DevotionalMediaPlaybackService.stopPlaybackService(appContext)
+            }
+            return
+        }
+        val sig = "${state.activeAudioId}|${state.status}|${state.titleTelugu}"
+        if (sig != lastNotificationSignature) {
+            lastNotificationSignature = sig
+            DevotionalMediaPlaybackService.updatePlaybackNotification(
+                context = appContext,
+                title = state.titleTelugu,
+                subtitle = state.subtitleTelugu,
+                isPlaying = state.isPlaying,
+                imageRes = state.imageRes,
+                positionMs = state.currentPositionMs,
+                durationMs = state.durationMs
+            )
         }
     }
 
@@ -210,6 +273,8 @@ class GlobalAudioController(
 
     fun release() {
         stopAll()
+        DevotionalMediaPlaybackService.attachBridge(null)
+        DevotionalMediaPlaybackService.stopPlaybackService(appContext)
         visualStoryEngine.release()
         soundEffects.release()
         musicService.release()
