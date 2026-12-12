@@ -11,7 +11,7 @@ object StoryParts {
 
     fun expand(story: Story): Story {
         val total = story.chapters.sumOf { it.episodes.size }
-        if (total >= 3) return story
+        if (total >= 3 || story.id.startsWith("courtyard_")) return story
         return story.copy(chapters = story.chapters.map { chapter ->
             val parts = chapter.episodes.flatMap { episode ->
                 val te = episode.paragraphsTelugu

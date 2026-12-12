@@ -62,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -154,6 +155,11 @@ fun HomeScreen(
         else all.sortedByDescending { it.deityKey.equals(preferredDeity, ignoreCase = true) }
     }
 
+    var courtyard by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (courtyard) {
+        Courtyard(viewModel, currentUser?.userId ?: "guest") { courtyard = false }
+        return
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -324,6 +330,11 @@ fun HomeScreen(
             }
         }
 
+        item {
+            Button(onClick = { courtyard = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Text(if (isTelugu) "నా భక్తి ఆవరణం  ·  కథలు, పూజ, కుటుంబం  ›" else "Bhakti Courtyard  ·  Telugu stories & worship  ›")
+            }
+        }
         // 2. Daily Bhakti Card (Quote, Daily Slokam, Daily Mantra, Daily Deity, Festival Note & Daily Story)
         item {
             Card(

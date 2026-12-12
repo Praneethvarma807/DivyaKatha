@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/morning_root" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:background="#401925" android:padding="10dp">
+ <ImageView android:id="@+id/morning_image" android:layout_width="68dp" android:layout_height="90dp" android:scaleType="centerCrop"/>
+ <TextView android:id="@+id/morning_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:paddingStart="10dp" android:textColor="#FFF0BC" android:textSize="14sp"/>
+</LinearLayout>

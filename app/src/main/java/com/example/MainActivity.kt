@@ -136,12 +136,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         DevotionalNotificationHelper.ensureChannel(this)
 
+        com.example.ui.screens.largeControls.value = getSharedPreferences("display", 0).getBoolean("large", false)
         setContent {
             val viewModel: DivyaKathaluViewModel = viewModel()
             val settings by viewModel.userSettings.collectAsStateWithLifecycle()
             val appStrings by viewModel.appStrings.collectAsStateWithLifecycle()
 
-            CompositionLocalProvider(LocalAppStrings provides appStrings) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val large by com.example.ui.screens.largeControls
+            CompositionLocalProvider(LocalAppStrings provides appStrings,
+                androidx.compose.ui.platform.LocalDensity provides if (large)
+                    androidx.compose.ui.unit.Density(density.density * 1.08f, maxOf(1.3f, density.fontScale)) else density) {
                 DivyaKathaluTheme(darkTheme = settings.darkThemeEnabled) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),

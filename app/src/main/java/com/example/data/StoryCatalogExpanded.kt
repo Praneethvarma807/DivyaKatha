@@ -17,7 +17,7 @@ import com.example.model.StoryEpisode
 object StoryCatalogExpanded {
 
     val expandedCategories: List<StoryCategory> = StoryCatalogBhagavatamAndClassics.categories + listOf(
-        StoryCategory("cat_balala_bhakti", "బాలల భక్తి కథలు", "12 నీతి & భక్తి కథలు", listOf("balala", "kids", "children", "moral", "బాలల", "పిల్లల"), R.drawable.img_krishna_bhagavatam_1795150293541, "Balala Bhakti Stories", "krishna"),
+        StoryCategory("cat_balala_bhakti", "బాలల భక్తి కథలు", "నీతి & భక్తి కథలు", listOf("balala", "kids", "children", "moral", "బాలల", "పిల్లల"), R.drawable.img_krishna_bhagavatam_1795150293541, "Balala Bhakti Stories", "krishna"),
         StoryCategory("cat_vishnu", "విష్ణు పురాణం", "దశావతార గాథలు", listOf("vishnu", "narayana", "dashavatara", "విష్ణు"), R.drawable.img_krishna_bhagavatam_1795150293541, "Vishnu Puranam", "vishnu"),
         StoryCategory("cat_devi", "దేవీ మహాత్మ్యం", "శక్తి & లక్ష్మీ కథలు", listOf("devi", "durga", "lakshmi", "mahatmyam", "దేవి", "లక్ష్మి"), R.drawable.img_deity_durga_1795255341355, "Devi Mahatmyam & Lakshmi", "durga"),
         StoryCategory("cat_saints", "భక్త & ఆళ్వార్ చరిత్రలు", "ప్రహ్లాద, ధ్రువ, మార్కండేయ", listOf("prahlada", "dhruva", "markandeya", "alwar", "nayanmar", "sai", "భక్త"), R.drawable.img_shiva_temple_1795150293825, "Devotees & Saints", "vishnu"),
@@ -543,5 +543,5 @@ object StoryCatalogExpanded {
         )
     )
 
-    val allStories: List<Story> = StoryCatalogBhagavatamAndClassics.allStories + additionalStories + BalalaBhaktiCatalog.stories
+    val allStories: List<Story> = StoryCatalogBhagavatamAndClassics.allStories + additionalStories + BalalaBhaktiCatalog.stories + courtyardStories
 }
