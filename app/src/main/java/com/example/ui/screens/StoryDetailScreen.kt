@@ -154,6 +154,31 @@ fun StoryDetailScreen(
         mutableStateOf(resolvedInitialEpisode.id)
     }
     val selectedEpisode = selectedChapter.episodes.find { it.id == selectedEpisodeId } ?: selectedChapter.episodes.first()
+    val owner by viewModel.monthly.owner.collectAsStateWithLifecycle()
+    val signedIn by viewModel.currentUser.collectAsStateWithLifecycle()
+    val premium = owner != null && owner == signedIn?.userId
+    val partNumber = com.example.data.StoryParts.number(story, selectedEpisode)
+    if (!com.example.data.StoryParts.allowed(partNumber, premium)) {
+        val te = selectedLanguage == AppLanguage.TELUGU
+        val first = story.chapters.first()
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.fillMaxSize().padding(28.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+        ) {
+            Text(if (te) "భాగం $partNumber · ప్రీమియం" else "Part $partNumber · Premium", style = MaterialTheme.typography.headlineSmall)
+            Text(if (te) "మొదటి రెండు భాగాలు ఉచితం" else "The first two parts are free", modifier = Modifier.padding(16.dp))
+            androidx.compose.material3.Button(onClick = { viewModel.monthly.show.value = true }) {
+                Text(if (te) "నెలవారీ సభ్యత్వం" else "View monthly plan")
+            }
+            androidx.compose.material3.TextButton(onClick = {
+                selectedChapterId = first.id
+                selectedEpisodeId = first.episodes.first().id
+            }) { Text(if (te) "మొదటి భాగం చదవండి" else "Read part one") }
+            androidx.compose.material3.TextButton(onClick = onBack) { Text(if (te) "వెనుకకు" else "Back") }
+        }
+        return
+    }
     var showStoryExplanation by remember(storyId, selectedEpisode.id) { mutableStateOf(false) }
 
     // Flat episode list for Prev / Next navigation across chapters
@@ -346,6 +371,12 @@ fun StoryDetailScreen(
                             }
                         }
                     }
+                }
+            } else if (!narrationState.isLanguageVoiceAvailable &&
+                context.resources.getIdentifier("te_${story.id}_$partNumber", "raw", context.packageName) != 0) {
+                item {
+                    Text(if (selectedLanguage == AppLanguage.TELUGU) "ఆఫ్‌లైన్ తెలుగు ఆడియో అందుబాటులో ఉంది" else "Offline Telugu narration available",
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
                 }
             } else if (!narrationState.isLanguageVoiceAvailable && narrationState.voiceStatusMessage.isNotBlank()) {
                 item {
@@ -668,7 +699,7 @@ fun StoryDetailScreen(
                                 onClick = { selectedEpisodeId = ep.id },
                                 label = {
                                     Text(
-                                        text = "${ep.episodeNumber}. ${ep.titleTelugu.removePrefix("అధ్యాయం ${ep.episodeNumber}: ")}",
+                                        text = (if (!premium && com.example.data.StoryParts.number(story, ep) > 2) "🔒 " else "") + "${ep.episodeNumber}. ${ep.titleTelugu.removePrefix("అధ్యాయం ${ep.episodeNumber}: ")}",
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

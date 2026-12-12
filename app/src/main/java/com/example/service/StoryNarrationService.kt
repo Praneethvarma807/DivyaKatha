@@ -318,6 +318,14 @@ class StoryNarrationService(
         }
     }
 
+    fun canNarrate(language: AppLanguage): Boolean {
+        if (!_state.value.isEngineReady) return false
+        val engine = tts ?: return false
+        return runCatching {
+            engine.isLanguageAvailable(Locale.forLanguageTag(language.localeTag)) >= TextToSpeech.LANG_AVAILABLE
+        }.getOrDefault(false)
+    }
+
     private fun configureTtsForLanguage(language: AppLanguage): Boolean {
         val engine = tts ?: return false
         val primaryLocale = Locale.forLanguageTag(language.localeTag)

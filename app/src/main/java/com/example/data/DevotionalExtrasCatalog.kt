@@ -59,7 +59,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "బ్రహ్మ కడిగిన పాదము",
             artistOrComposerTelugu = "పదకవితా పితామహుడు అన్నమయ్య (పబ్లిక్ డొమైన్)",
             category = SongCategory.ANNAMAYYA,
-            durationLabel = "4:20",
+            durationLabel = "3:14",
             lyricsTelugu = listOf(
                 "బ్రహ్మ కడిగిన పాదము, బ్రహ్మము తానె నీ పాదము.",
                 "చెలగి వసుధ గొలిచిన నీ పాదము, బలి తల మోపిన పాదము.",
@@ -81,7 +81,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "అదివో అల్లదివో శ్రీ హరివాసము",
             artistOrComposerTelugu = "తాళ్ళపాక అన్నమాచార్య (పబ్లిక్ డొమైన్)",
             category = SongCategory.ANNAMAYYA,
-            durationLabel = "3:55",
+            durationLabel = "3:14",
             lyricsTelugu = listOf(
                 "అదివో అల్లదివో శ్రీ హరివాసము, పదివేల శేషుల పడగల మయము.",
                 "అదె వేంకటాచల మఖిలోన్నతము, అదివో బ్రహ్మాదుల కపురూపము.",
@@ -100,7 +100,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "ఎందరో మహానుభావులు",
             artistOrComposerTelugu = "సద్గురు త్యాగరాజ స్వామి (పబ్లిక్ డొమైన్)",
             category = SongCategory.TYAGARAJA,
-            durationLabel = "5:10",
+            durationLabel = "3:14",
             lyricsTelugu = listOf(
                 "ఎందరో మహానుభావులు అందరికి వందనములు.",
                 "చందురు వర్ణుని అందచందమును హృదయారవిందమున జూచి బ్రహ్మానంద మనుభవించు వారెందరో.",
@@ -119,7 +119,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "శ్రీ వేంకటేశ్వర సుప్రభాతం (ప్రధాన శ్లోకాలు)",
             artistOrComposerTelugu = "ప్రతివాది భయంకర అణ్ణన్ (సంప్రదాయ స్తోత్రం)",
             category = SongCategory.SUPRABHATAM,
-            durationLabel = "4:45",
+            durationLabel = "3:14",
             lyricsTelugu = listOf(
                 "కౌసల్యా సుప్రజా రామ పూర్వా సంధ్యా ప్రవర్తతే, ఉత్తిష్ఠ నరశార్దూల కర్తవ్యం దైవమాహ్నికం.",
                 "ఉత్తిష్ఠోత్తిష్ఠ గోవింద ఉత్తిష్ఠ గరుడధ్వజ, ఉత్తిష్ఠ కమలాకాంత త్రైలోక్యం మంగళం కురు.",
@@ -138,7 +138,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "రామదాసు కీర్తన — ఇక్ష్వాకు కులతిలక",
             artistOrComposerTelugu = "భక్త రామదాసు (పబ్లిక్ డొమైన్)",
             category = SongCategory.RAMA,
-            durationLabel = "4:05",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "ఇక్ష్వాకు కులతిలక ఇకనైన పలుకవే రామచంద్రా, నన్ను రక్షింపకున్నను రక్షకులెవరింక రామచంద్రా.",
                 "భరతునకు జేయిస్తి పచ్చల పతకము రామచంద్రా, ఆ పతకమునకు బట్టె పదివేల వరహాలు రామచంద్రా.",
@@ -155,7 +155,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "అచ్యుతం కేశవం కృష్ణ దామోదరం",
             artistOrComposerTelugu = "సంప్రదాయ కృష్ణ భజన",
             category = SongCategory.KRISHNA,
-            durationLabel = "3:40",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "అచ్యుతం కేశవం కృష్ణ దామోదరం, రామ నారాయణం జానకీ వల్లభం.",
                 "కౌన్ కహతే హై భగవాన్ ఆతే నహీ, తుమ్ మీరా కే జైసే బులాతే నహీ.",
@@ -172,7 +172,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "శ్రీ లింగాష్టకం & బిల్వాష్టకం",
             artistOrComposerTelugu = "సంప్రదాయ శివ స్తోత్రం",
             category = SongCategory.SHIVA,
-            durationLabel = "4:15",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "బ్రహ్మ మురారి సురార్చిత లింగం, నిర్మల భాసిత శోభిత లింగం.",
                 "జన్మజ దుఃఖ వినాశక లింగం, తత్ప్రణమామి సదాశివ లింగం.",
@@ -189,7 +189,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "ఆంజనేయ దండకం (ప్రధాన భాగం)",
             artistOrComposerTelugu = "తెలుగు సంప్రదాయ స్తోత్రం",
             category = SongCategory.HANUMAN,
-            durationLabel = "4:30",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "శ్రీ ఆంజనేయం ప్రసన్నాంజనేయం ప్రభాదివ్యకాయం ప్రకీర్తి ప్రదాయం.",
                 "భజే వాయుపుత్రం భజే వాలగాత్రం భజేహం పవిత్రం భజే సూర్యమిత్రం.",
@@ -208,7 +208,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "మహిషాసుర మర్దిని స్తోత్రం",
             artistOrComposerTelugu = "ఆది శంకరాచార్య సంప్రదాయం",
             category = SongCategory.DEVI,
-            durationLabel = "4:00",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "అయి గిరినందిని నందితమేదిని విశ్వవినోదిని నందినుతే.",
                 "గిరివర వింధ్య శిరోధినివాసిని విష్ణువిలాసిని జిష్ణునుతే.",
@@ -227,7 +227,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "వాతాపి గణపతిం భజే",
             artistOrComposerTelugu = "ముత్తుస్వామి దీక్షితులు (పబ్లిక్ డొమైన్)",
             category = SongCategory.GANESHA,
-            durationLabel = "4:10",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "వాతాపి గణపతిం భజేహం వారణాస్యం వరప్రదం శ్రీ.",
                 "భూతాది సంసేవిత చరణం భూత భౌతిక ప్రపంచ భరణం.",
@@ -246,7 +246,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "శ్రీ వినాయక సంకటనాశన స్తోత్రం",
             artistOrComposerTelugu = "నారద పురాణ సంప్రదాయం",
             category = SongCategory.GANESHA,
-            durationLabel = "3:35",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "ప్రణమ్య శిరసా దేవం గౌరీపుత్రం వినాయకం | భక్తావాసం స్మరేన్నిత్యం ఆయుః కామార్థ సిద్ధయే.",
                 "ప్రథమం వక్రతుండం చ ఏకదంతం ద్వితీయకం | తృతీయం కృష్ణపింగాక్షం గజవక్త్రం చతుర్థకం.",
@@ -265,7 +265,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "శ్రీనివాస గోవిందా — ఏడుకొండల నామావళి",
             artistOrComposerTelugu = "తెలుగు భక్తి సంప్రదాయం",
             category = SongCategory.VENKATESWARA,
-            durationLabel = "4:25",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "శ్రీనివాస గోవిందా శ్రీ వేంకటేశ గోవిందా, భక్తవత్సల గోవిందా భాగవతప్రియ గోవిందా.",
                 "నిత్యనిర్మల గోవిందా నీలమేఘశ్యామ గోవిందా, పురాణపురుష గోవిందా పుండరీకాక్ష గోవిందా.",
@@ -284,7 +284,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "శ్రీ మహాలక్ష్మి అష్టకం & కనకధారా స్తుతి",
             artistOrComposerTelugu = "ఆది శంకరాచార్య & ఇంద్ర కృతం",
             category = SongCategory.DEVI,
-            durationLabel = "4:05",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "నమస్తేస్తు మహామాయే శ్రీపీఠే సురపూజితే | శంఖచక్ర గదాహస్తే మహాలక్ష్మి నమోస్తుతే.",
                 "నమస్తే గరుడారూఢే కోలాసుర భయంకరి | సర్వపాప హరే దేవి మహాలక్ష్మి నమోస్తుతే.",
@@ -303,7 +303,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "శ్రీ సరస్వతీ వందనం — యా కుందేందు",
             artistOrComposerTelugu = "సంప్రదాయ విద్యా స్తోత్రం",
             category = SongCategory.SARASWATI,
-            durationLabel = "3:20",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "యా కుందేందు తుషారహార ధవళా యా శుభ్రవస్త్రావృతా, యా వీణావరదండ మండితకరా యా శ్వేతపద్మాసనా.",
                 "యా బ్రహ్మాచ్యుత శంకర ప్రభృతిభిర్దేవైః సదా పూజితా, సా మాం పాతు సరస్వతీ భగవతీ నిశ్శేష జాడ్యాపహా.",
@@ -322,7 +322,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "శ్రీ షిర్డీ సాయిబాబా హారతి & నామస్మరణ",
             artistOrComposerTelugu = "షిర్డీ సంప్రదాయ భజన",
             category = SongCategory.SAI_BABA,
-            durationLabel = "4:15",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "హారతి సాయిబాబా సౌఖ్యదాతార జీవా, చరణరజాతలి ద్యావా దాసా విసావా భక్తా విసావా.",
                 "ఓం సాయి శ్రీ సాయి జయ జయ సాయి, సద్గురు సాయినాథ మహారాజ్ కీ జై.",
@@ -341,7 +341,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "శ్రీ హనుమాన్ చాలీసా గీతం",
             artistOrComposerTelugu = "గోస్వామి తులసీదాస్ (పబ్లిక్ డొమైన్)",
             category = SongCategory.HANUMAN,
-            durationLabel = "6:30",
+            durationLabel = "3:14",
             lyricsTelugu = listOf(
                 "శ్రీ గురు చరణ సరోజ రజ నిజమన ముకుర సుధారి | బరనౌ రఘువర విమల జసు జో దాయకు ఫల చారి.",
                 "జయ హనుమాన జ్ఞాన గుణ సాగర | జయ కపీశ తిహు లోక ఉజాగర.",
@@ -360,7 +360,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "తందనాన ఆహి — బ్రహ్మమొక్కటే",
             artistOrComposerTelugu = "అన్నమాచార్య భజన",
             category = SongCategory.BHAJANS,
-            durationLabel = "3:30",
+            durationLabel = "2:56",
             lyricsTelugu = listOf(
                 "బ్రహ్మమొక్కటే పరబ్రహ్మమొక్కటే పరబ్రహ్మమొక్కటే.",
                 "కందువగు హీనాధికము లిందు లేవు, అందరికి శ్రీహరే అంతరాత్మ.",
@@ -379,7 +379,7 @@ object DevotionalExtrasCatalog {
             titleTelugu = "ధ్యాన తంబూర నాదం & శాంతి మంత్రం",
             artistOrComposerTelugu = "దివ్య కథలు ధ్యాన సంగీతం (Original Synthesis)",
             category = SongCategory.INSTRUMENTAL,
-            durationLabel = "5:00",
+            durationLabel = "3:14",
             lyricsTelugu = listOf(
                 "ఓం సహ నావవతు, సహ నౌ భునక్తు, సహ వీర్యం కరవావహై.",
                 "తేజస్వినావధీతమస్తు మా విద్విషావహై.",

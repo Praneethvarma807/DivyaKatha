@@ -175,7 +175,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> viewModel.verifyActiveSessionOrRedirect()
+                Lifecycle.Event.ON_RESUME -> { viewModel.verifyActiveSessionOrRedirect(); viewModel.monthly.refresh() }
                 Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
                 else -> Unit
             }
@@ -216,7 +216,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
     }
 
     val anyFullPlayerOpen = isFullMusicPlayerOpen || isFullStoryPlayerOpen
-    val canHandleBack = !isSplashVisible && !isAuthRestoring && (
+    val canHandleBack = (currentUser != null || currentRoute is AppRoute.Register || currentRoute is AppRoute.ForgotPassword) && !isSplashVisible && !isAuthRestoring && (
         anyFullPlayerOpen ||
             backStack.size > 1 ||
             currentRoute != AppRoute.Home
@@ -225,10 +225,62 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
         viewModel.navigateBack()
     }
 
+    val monthly = viewModel.monthly
+    androidx.compose.runtime.LaunchedEffect(currentUser?.userId) {
+        monthly.session(currentUser?.userId)
+        if (currentUser == null) {
+            viewModel.globalAudioController.stopAll()
+            viewModel.storyNarrationService.dismissPlayer()
+            viewModel.openFullScreenStoryPlayer(false)
+            viewModel.openFullScreenMusicPlayer(false)
+        }
+    }
+    val subscriber by monthly.owner.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(subscriber, currentUser?.userId, narrationState.currentTrack?.id) {
+        val track = narrationState.currentTrack ?: return@LaunchedEffect
+        if (track.itemType in setOf("story", "balala_bhakti") &&
+            (subscriber == null || subscriber != currentUser?.userId)) {
+            val story = track.storyId?.let(viewModel.repository::getStoryById) ?: return@LaunchedEffect
+            val part = story.chapters.flatMap { it.episodes }.indexOfFirst { it.id == track.episodeId } + 1
+            if (!com.example.data.StoryParts.allowed(part, false)) {
+                viewModel.storyNarrationService.dismissPlayer()
+                viewModel.openFullScreenStoryPlayer(false)
+            }
+        }
+    }
+    val paywall by monthly.show.collectAsStateWithLifecycle()
+    if (paywall && currentUser != null) {
+        val price by monthly.price.collectAsStateWithLifecycle()
+        val message by monthly.message.collectAsStateWithLifecycle()
+        val telugu = selectedLanguage == AppLanguage.TELUGU
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { monthly.show.value = false },
+            title = { androidx.compose.material3.Text(if (telugu) "దివ్య కథలు ప్రీమియం" else "Divya Kathalu Premium") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.material3.Text(if (telugu)
+                        "ప్రతి కథలో మొదటి రెండు భాగాలు ఉచితం. మిగిలిన భాగాలను చదవడానికి, వినడానికి నెలవారీ సభ్యత్వం తీసుకోండి. రద్దు చేసే వరకు ప్రతి నెలా స్వయంగా పునరుద్ధరించబడుతుంది. Google Play లో రద్దు చేయవచ్చు."
+                        else "The first two parts of every story are free. Read and listen to all parts with a monthly subscription. Renews monthly until canceled in Google Play.")
+                    if (message.isNotBlank()) androidx.compose.material3.Text(message)
+                    androidx.compose.material3.TextButton(onClick = { monthly.refresh() }) {
+                        androidx.compose.material3.Text(if (telugu) "సభ్యత్వం పునరుద్ధరించు" else "Restore purchases")
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(enabled = price.isNotBlank(), onClick = {
+                    (context as? android.app.Activity)?.let { monthly.subscribe(it) }
+                }) { androidx.compose.material3.Text(if (price.isBlank()) { if (telugu) "అందుబాటులో లేదు" else "Unavailable" } else if (telugu) "నెలకు $price" else "$price / month") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { monthly.show.value = false }) {
+                androidx.compose.material3.Text(if (telugu) "ఇప్పుడు వద్దు" else "Not now")
+            } }
+        )
+    }
     val currentPhase = when {
         isSplashVisible -> AppPhase.SPLASH
         isAuthRestoring -> AppPhase.AUTH_RESTORING
-        isAuthRoute -> AppPhase.AUTH
+        currentUser == null || isAuthRoute -> AppPhase.AUTH
         else -> AppPhase.MAIN
     }
 
@@ -279,7 +331,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         is AppRoute.Login -> LoginScreen(
                             viewModel = viewModel,
                             prefilledIdentifier = authRoute.prefilledIdentifier,
-                            showBackButton = true,
+                            showBackButton = currentUser != null,
                             onBack = { viewModel.navigateBack() }
                         )
                         is AppRoute.Register -> RegisterScreen(
@@ -456,7 +508,7 @@ private fun DivyaKathaluRootApp(viewModel: DivyaKathaluViewModel) {
                         is AppRoute.Songs -> MusicStudioScreen(viewModel = viewModel)
                         is AppRoute.Search -> GlobalSearchScreen(
                             viewModel = viewModel,
-                            showBackButton = true,
+                            showBackButton = currentUser != null,
                             onBack = { viewModel.navigateBack() }
                         )
                         is AppRoute.Favorites -> FavoritesScreen(

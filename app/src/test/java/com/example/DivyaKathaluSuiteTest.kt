@@ -671,10 +671,12 @@ class DivyaKathaluSuiteTest {
             assertEquals("cat_balala_bhakti", story.categoryId)
             assertTrue("${story.id} must be kids-friendly", story.isKidsFriendly)
             assertTrue("${story.id} must have non-zero imageRes", story.imageRes != 0)
-            val ep = story.chapters.first().episodes.first()
-            assertTrue("${story.id} must have at least 5 full Telugu paragraphs (not a short summary)", ep.paragraphsTelugu.size >= 5)
-            assertTrue("${story.id} must have at least 5 full English paragraphs", ep.paragraphsEnglish.size >= 5)
-            assertTrue("${story.id} must have a non-blank moral", ep.moralTelugu.isNotBlank())
+            val parts = story.chapters.flatMap { it.episodes }
+            assertTrue("${story.id} must have a premium continuation", parts.size >= 3)
+            assertTrue(parts.all { it.paragraphsTelugu.isNotEmpty() && it.paragraphsEnglish.isNotEmpty() })
+            assertTrue("${story.id} must have at least 5 full Telugu paragraphs", parts.sumOf { it.paragraphsTelugu.size } >= 5)
+            assertTrue("${story.id} must have at least 5 full English paragraphs", parts.sumOf { it.paragraphsEnglish.size } >= 5)
+            assertTrue("${story.id} must end with a moral", parts.last().moralTelugu.isNotBlank())
         }
     }
 

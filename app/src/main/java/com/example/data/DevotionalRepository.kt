@@ -44,8 +44,8 @@ import kotlinx.coroutines.flow.map
 class DevotionalRepository(private val dao: DevotionalDao) {
 
     val categories: List<StoryCategory> = StoryCatalogExpanded.expandedCategories
-    val stories: List<Story> = StoryCatalogExpanded.allStories
-    val balalaBhaktiStories: List<Story> = BalalaBhaktiCatalog.stories
+    val stories: List<Story> = StoryCatalogExpanded.allStories.map(StoryParts::expand)
+    val balalaBhaktiStories: List<Story> = stories.filter { it.categoryId == "cat_balala_bhakti" }
     val kidsStories: List<Story> = stories.filter { it.isKidsFriendly }
     val songs: List<DevotionalSong> = SongLibrary.hydrateWithBundledAudio(DevotionalExtrasCatalog.devotionalSongs)
     val mantras: List<MantraItem> = DevotionalExtrasCatalog.mantras

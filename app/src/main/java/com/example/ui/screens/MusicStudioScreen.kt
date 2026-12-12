@@ -455,7 +455,7 @@ fun MusicStudioScreen(
                             Text(song.titleTelugu, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(song.artistOrComposerTelugu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("${song.category.titleTelugu} • ${song.durationLabel}", style = MaterialTheme.typography.labelSmall, color = SaffronOrange)
+                                Text("${song.category.titleTelugu} • వాద్య సంగీతం • ${song.durationLabel}", style = MaterialTheme.typography.labelSmall, color = SaffronOrange)
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = if (isOfflineDownloaded) SaffronOrange.copy(alpha = 0.16f) else if (hasAudio) DeepMaroon.copy(alpha = 0.12f) else SaffronOrange.copy(alpha = 0.14f)

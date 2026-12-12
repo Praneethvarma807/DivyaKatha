@@ -125,6 +125,7 @@ data class AuthUiState(
 class DivyaKathaluViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = DivyaKathaluDatabase.getInstance(application)
+    val monthly = com.example.service.MonthlyAccess(application)
     val repository = DevotionalRepository(database.devotionalDao())
     val authService = AuthService(database.devotionalDao())
     val openApiRegistry = OpenApiRegistry(
@@ -219,7 +220,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val visualStoryState: StateFlow<VisualStoryUiState> = visualStoryEngine.state
 
     // Navigation Backstack (public devotional stories & songs are open immediately; signed-in sessions restore automatically)
-    private val _backStack = MutableStateFlow<List<AppRoute>>(listOf(AppRoute.Home))
+    private val _backStack = MutableStateFlow<List<AppRoute>>(listOf(AppRoute.Login()))
     val backStack: StateFlow<List<AppRoute>> = _backStack.asStateFlow()
 
     val currentRoute: AppRoute
@@ -349,8 +350,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             val restoredUser = authService.restoreOrRefreshSession()
             _currentUser.value = restoredUser
-            // Always allow public devotional content immediately while keeping authenticated sessions persistent
-            _backStack.value = listOf(AppRoute.Home)
+            _backStack.value = listOf(if (restoredUser == null) AppRoute.Login() else AppRoute.Home)
             _isAuthRestoring.value = false
 
             authService.activeSessionFlow.collect { activeUser ->
@@ -413,12 +413,13 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             val hadUser = _currentUser.value != null
             val validUser = authService.restoreOrRefreshSession()
             _currentUser.value = validUser
-            if (hadUser && validUser == null && currentRoute is AppRoute.Profile) {
+            if (hadUser && validUser == null) {
+                globalAudioController.stopAll()
                 _authUiState.value = AuthUiState(
                     errorTelugu = "మీ సెషన్ గడువు ముగిసింది. దయచేసి మళ్ళీ లాగిన్ చేయండి.",
                     errorEnglish = "Your session has expired. Please log in again."
                 )
-                _backStack.value = listOf(AppRoute.Home, AppRoute.Login())
+                _backStack.value = listOf(AppRoute.Login())
             }
         }
     }
@@ -471,11 +472,11 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     }
 
     /**
-     * Opens Login cleanly above Home so Back or "Continue as Guest" always returns smoothly to Home.
+     * Login is the root for signed-out users.
      */
     fun navigateToLoginRoot(prefilledIdentifier: String = "") {
         val loginRoute = AppRoute.Login(prefilledIdentifier = prefilledIdentifier)
-        _backStack.value = listOf(AppRoute.Home, loginRoute)
+        _backStack.value = listOf(loginRoute)
     }
 
     /**
@@ -686,7 +687,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
                     successTelugu = "మీరు విజయవంతంగా లాగ్అవుట్ అయ్యారు.",
                     successEnglish = "You have been logged out successfully."
                 )
-                _backStack.value = listOf(AppRoute.Home)
+                _backStack.value = listOf(AppRoute.Login())
             } finally {
                 isLoggingOut = false
             }
@@ -780,8 +781,15 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
         startPositionMs: Long = 0L,
         narrationLanguage: AppLanguage = this.narrationLanguage.value
     ) {
-        val useEnglish = narrationLanguage != AppLanguage.TELUGU && episode.paragraphsEnglish.isNotEmpty()
-        val effectiveLanguage = narrationLanguage
+        val user = currentUser.value ?: return
+        val part = com.example.data.StoryParts.number(story, episode)
+        if (!com.example.data.StoryParts.allowed(part, monthly.owner.value == user.userId)) {
+            monthly.show.value = true
+            return
+        }
+        val useEnglish = narrationLanguage == AppLanguage.ENGLISH && episode.paragraphsEnglish.isNotEmpty() &&
+            storyNarrationService.canNarrate(AppLanguage.ENGLISH)
+        val effectiveLanguage = if (useEnglish) AppLanguage.ENGLISH else AppLanguage.TELUGU
         val title = if (useEnglish && episode.titleEnglish.isNotBlank()) episode.titleEnglish else episode.titleTelugu
         val storyTitle = if (useEnglish && story.titleEnglish.isNotBlank()) story.titleEnglish else story.titleTelugu
         val bodyParagraphs = if (useEnglish) episode.paragraphsEnglish else episode.paragraphsTelugu
@@ -804,7 +812,13 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             episodeId = episode.id,
             episodeNumber = episode.episodeNumber,
             language = effectiveLanguage,
-            recordedAudioUrl = episode.audioUrl,
+            recordedAudioUrl = episode.audioUrl?.takeIf { it.isNotBlank() } ?: if (
+                !useEnglish && !storyNarrationService.canNarrate(AppLanguage.TELUGU)
+            ) {
+                val app = getApplication<Application>()
+                val raw = app.resources.getIdentifier("te_${story.id}_$part", "raw", app.packageName)
+                if (raw == 0) null else "android.resource://${app.packageName}/$raw"
+            } else null,
             playTanpuraDrone = false
         )
         globalAudioController.playNarrationTrack(track, startSentenceIndex, startPositionMs)
@@ -972,7 +986,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     fun playResumeAudioProgress(progress: AudioProgressEntity) {
         when (progress.itemType) {
             "music", "song" -> {
-                val songId = progress.trackId.removePrefix("music_").removePrefix("song_")
+                val songId = progress.trackId.removePrefix("music_")
                 val song = repository.getSongById(songId) ?: return
                 playDevotionalSong(song, repository.songs, progress.positionMs)
                 openFullScreenMusicPlayer(true)
@@ -1607,6 +1621,7 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     }
 
     override fun onCleared() {
+        monthly.close()
         super.onCleared()
         activeAiJob?.cancel()
         storyReferenceJob?.cancel()

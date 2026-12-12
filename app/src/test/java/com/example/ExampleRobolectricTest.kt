@@ -18,4 +18,20 @@ class ExampleRobolectricTest {
     val appName = context.getString(R.string.app_name)
     assertEquals("Divya Kathalu", appName)
   }
+
+  @Test
+  fun bundledTeluguNarrationCoversEveryPart() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val catalog = com.example.data.StoryCatalogExpanded.allStories
+    catalog.map(com.example.data.StoryParts::expand).forEach { story ->
+      story.chapters.flatMap { it.episodes }.forEachIndexed { index, _ ->
+        val name = "te_${story.id}_${index + 1}"
+        val id = context.resources.getIdentifier(name, "raw", context.packageName)
+        org.junit.Assert.assertTrue("Missing $name", id != 0)
+        context.resources.openRawResource(id).use { stream ->
+          org.junit.Assert.assertTrue("Empty $name", stream.read() >= 0)
+        }
+      }
+    }
+  }
 }
