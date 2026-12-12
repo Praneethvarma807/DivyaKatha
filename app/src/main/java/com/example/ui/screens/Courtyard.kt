@@ -14,7 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.example.*
 import com.example.data.courtyardStories
@@ -23,10 +23,11 @@ import com.example.viewmodel.DivyaKathaluViewModel
 import java.util.*
 
 val largeControls = mutableStateOf(false)
-private val pages = listOf("నేటి సాధన","నా మందిరం","శ్లోక సాధన","అమ్మమ్మ కథలు","దీక్ష","పండుగలు","యాత్ర","ప్రత్యక్ష దర్శనం","రాముడి కుటుంబం","భక్తి షార్ట్స్","స్టేటస్","కుటుంబం")
+internal val pages = listOf("నేటి సాధన","నా మందిరం","శ్లోక సాధన","అమ్మమ్మ కథలు","దీక్ష","పండుగలు","యాత్ర","ప్రత్యక్ష దర్శనం","రాముడి కుటుంబం","భక్తి షార్ట్స్","స్టేటస్","కుటుంబం")
 
 @Composable internal fun Action(label:String, click:()->Unit) {
-    OutlinedButton(onClick=click, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text(label) }
+    FilledTonalButton(onClick=click, shape=androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
+        modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text(label) }
 }
 
 @Composable internal fun Courtyard(vm:DivyaKathaluViewModel, uid:String, close:()->Unit) = key(uid) {
@@ -83,28 +84,27 @@ private val pages = listOf("నేటి సాధన","నా మందిర�
             else -> note("మళ్లీ చెప్పండి • $q")
         }
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal=16.dp)) {
-        TextButton(onClick=::back) { Text("‹  "+if(page<0) "హోమ్" else "నా ఆవరణం") }
+    val menuScroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
+        CourtyardBar(page, member, ::back, { go(11) }) {
+            largeControls.value = !largeControls.value
+            c.getSharedPreferences("display",0).edit().putBoolean("large",largeControls.value).apply()
+        }
+        if (line >= 0) TextButton(onClick=::stop, modifier=Modifier.align(Alignment.CenterHorizontally)) {
+            Text("చదవడం ఆపు")
+        }
         key(page,member) {
             val daily = remember { c.getSharedPreferences("member_${uid.length}_${uid}_$member",0) }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=32.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text(pages.getOrNull(page) ?: "నమస్కారం, $member", style=MaterialTheme.typography.headlineSmall)
-                if(line>=0) Action("చదవడం ఆపు",::stop)
+            val scroll = if (page < 0) menuScroll else rememberScrollState()
+            Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=16.dp)
+                .padding(top=12.dp,bottom=96.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 when(page) {
-                    -1 -> {
-                        Button(onClick={
+                    -1 -> CourtyardMenu(daily, ::go) {
                             stop()
                             runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"te-IN")
                                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
                                 .onFailure { note("వాయిస్ గుర్తింపు అందుబాటులో లేదు") }
-                        },modifier=Modifier.fillMaxWidth()) { Text("మాట్లాడండి  •  హనుమాన్ చాలీసా వినిపించు") }
-                        Text("పూజ · కథలు · శ్లోకం · యాత్ర · పంచాంగం · సుప్రభాతం · ఆపు")
-                        Action(if(largeControls.value) "సాధారణ అక్షరాలు" else "పెద్ద అక్షరాలు, పెద్ద బటన్లు") {
-                            largeControls.value=!largeControls.value
-                            c.getSharedPreferences("display",0).edit().putBoolean("large",largeControls.value).apply()
-                        }
-                        pages.forEachIndexed { i,s -> Action(s) { go(i) } }
                     }
                     0 -> {
                         val hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -130,14 +130,20 @@ private val pages = listOf("నేటి సాధన","నా మందిర�
                         }
                         Tick(daily,"verse_$n","నేర్చుకున్నాను")
                     }
-                    3 -> courtyardStories.forEach { story ->
-                        val ep=story.chapters.first().episodes.first()
-                        Card { Column(Modifier.padding(14.dp)) {
-                            Text(story.titleTelugu,style=MaterialTheme.typography.titleLarge)
-                            Text(story.introTelugu)
-                            Action("చదవండి"){ vm.navigateTo(AppRoute.StoryDetail(story.id)) }
-                            Action("అమ్మమ్మలా వినండి"){ speak(listOf("రా బంగారం, నీకో కథ చెబుతాను. "+story.titleTelugu)+ep.paragraphsTelugu+"మరి మనం నేర్చుకున్నది ఏంటో తెలుసా? "+ep.moralTelugu,true) }
-                        } }
+                    3 -> {
+                        var query by rememberSaveable { mutableStateOf("") }
+                        OutlinedTextField(query, { query=it }, label={Text("కథ పేరు వెతకండి")},
+                            singleLine=true, modifier=Modifier.fillMaxWidth())
+                        val matches = courtyardStories.filter {
+                            it.titleTelugu.contains(query.trim()) || it.titleEnglish.contains(query.trim(), true)
+                        }
+                        if (matches.isEmpty()) Text("కథ దొరకలేదు. మరో పేరు ప్రయత్నించండి.")
+                        matches.forEach { story ->
+                            val ep=story.chapters.first().episodes.first()
+                            StoryPanel(story, read={ stop(); vm.navigateTo(AppRoute.StoryDetail(story.id)) }) {
+                                speak(listOf("రా బంగారం, నీకో కథ చెబుతాను. "+story.titleTelugu)+ep.paragraphsTelugu+"మరి మనం నేర్చుకున్నది ఏంటో తెలుసా? "+ep.moralTelugu,true)
+                            }
+                        }
                     }
                     4 -> Vow(daily)
                     5 -> Festivals(daily)
