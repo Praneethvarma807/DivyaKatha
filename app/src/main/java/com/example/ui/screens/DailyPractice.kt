@@ -17,7 +17,9 @@ internal fun DailyPractice(uid: String, mantra: String, te: Boolean, date: Int, 
         context.getSharedPreferences("member_${uid.length}_${uid}_$member", 0)
     }
     key(prefs, date) {
-        val plan = remember { courtyardStories.take(7) }
+        val weeks = remember { courtyardStories.chunked(7) }
+        var week by remember { mutableIntStateOf(prefs.getInt("storyWeek", 0).coerceIn(weeks.indices)) }
+        val plan = weeks[week]
         var completed by remember { mutableStateOf(prefs.getStringSet("week", emptySet())!!.toSet()) }
         val finished = plan.count { it.id in completed }
         var expanded by rememberSaveable { mutableIntStateOf(0) }
@@ -36,7 +38,7 @@ internal fun DailyPractice(uid: String, mantra: String, te: Boolean, date: Int, 
                     label = { Text(if (te) "నేటి జపం  $count/$goal" else "Chant  $count/$goal") })
                 FilterChip(selected = expanded == 2, onClick = { expanded = if (expanded == 2) 0 else 2 },
                     modifier = Modifier.weight(1f),
-                    label = { Text(if (te) "ఏడు కథలు  $finished/7" else "Story week  $finished/7") })
+                    label = { Text(if (te) "కథలు  $finished/${plan.size}" else "Story week  $finished/${plan.size}") })
             }
             if (expanded == 1) {
                 Text(mantra, style = MaterialTheme.typography.titleMedium)
@@ -60,6 +62,14 @@ internal fun DailyPractice(uid: String, mantra: String, te: Boolean, date: Int, 
                 }
             }
             if (expanded == 2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    weeks.indices.forEach { index ->
+                        FilterChip(selected = week == index, onClick = {
+                            week = index
+                            prefs.edit().putInt("storyWeek", index).apply()
+                        }, label = { Text(if (te) "వారం ${index + 1}" else "Week ${index + 1}") })
+                    }
+                }
                 Text(if (te) "రోజుకో కథ • చదివాక గుర్తు పెట్టండి" else "One Telugu story a day • Mark each after reading")
                 plan.forEachIndexed { index, story ->
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -72,7 +82,7 @@ internal fun DailyPractice(uid: String, mantra: String, te: Boolean, date: Int, 
                         })
                     }
                 }
-                if (finished == 7) Text(if (te) "ఏడు కథలూ పూర్తయ్యాయి!" else "All seven stories complete!")
+                if (finished == plan.size) Text(if (te) "ఏడు కథలూ పూర్తయ్యాయి!" else "All seven stories complete!")
             }
         }
     }
