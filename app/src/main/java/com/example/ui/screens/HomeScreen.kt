@@ -114,28 +114,16 @@ fun HomeScreen(
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
-    val dailyGitaSloka by viewModel.dailyGitaSloka.collectAsStateWithLifecycle()
-
-    val daily = remember { viewModel.repository.getTodayDevotional() }
-    val greeting = remember(selectedLanguage) {
-        val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        if (selectedLanguage == AppLanguage.TELUGU) {
-            when (hr) {
-                in 4..11 -> "శుభోదయం • శ్రీరామ జయం"
-                in 12..16 -> "శుభ మధ్యాహ్నం • ఓం నమో నారాయణాయ"
-                in 17..20 -> "శుభ సాయంత్రం • ఓం నమః శివాయ"
-                else -> "శుభ రాత్రి • హరి స్మరణ"
-            }
-        } else {
-            when (hr) {
-                in 4..11 -> "Subhodayam • Sri Rama Jayam"
-                in 12..16 -> "Om Namo Narayanaya"
-                in 17..20 -> "Subha Sayantram • Om Namah Shivaya"
-                else -> "Subha Ratri • Hari Smarana"
-            }
+    val clock by androidx.compose.runtime.produceState(Calendar.getInstance()) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
+            value = Calendar.getInstance()
         }
     }
-
+    val hour = clock.get(Calendar.HOUR_OF_DAY)
+    val daily = remember(clock.get(Calendar.YEAR), clock.get(Calendar.DAY_OF_YEAR)) {
+        viewModel.repository.getTodayDevotional()
+    }
     val isTelugu = selectedLanguage == AppLanguage.TELUGU
 
     val preferredDeity = settings.preferredDeityKey.takeUnless { it.isBlank() || it == "all" }.orEmpty()
@@ -186,23 +174,16 @@ fun HomeScreen(
                             contentDescription = strings.appTitle,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.appTitle,
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.titleLarge,
                                 color = BrightGold,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = greeting,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SoftIvory.copy(alpha = 0.88f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -245,7 +226,8 @@ fun HomeScreen(
                         }
                     }
 
-                    // Compact Panchangam & Language Strip
+                    TempleMoment(hour, isTelugu) { courtyard = true }
+
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = Color.White.copy(alpha = 0.10f),
@@ -330,9 +312,10 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Button(onClick = { courtyard = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Text(if (isTelugu) "నా భక్తి ఆవరణం  ·  కథలు, పూజ, కుటుంబం  ›" else "Bhakti Courtyard  ·  Telugu stories & worship  ›")
+        item(key = "daily_practice") {
+            DailyPractice(currentUser?.userId ?: "guest", daily.dailyMantraTelugu, isTelugu,
+                clock.get(Calendar.YEAR) * 1000 + clock.get(Calendar.DAY_OF_YEAR)) { storyId ->
+                viewModel.navigateTo(AppRoute.StoryDetail(storyId))
             }
         }
         // 2. Daily Bhakti Card (Quote, Daily Slokam, Daily Mantra, Daily Deity, Festival Note & Daily Story)
@@ -499,54 +482,6 @@ fun HomeScreen(
                                 Text(strings.readTodayStory)
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        // 2B. Daily Bhagavad Gita Verse (Open API • Cached Offline)
-        dailyGitaSloka?.let { sloka ->
-            item {
-                TempleCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .testTag("home_daily_gita_sloka_card"),
-                    contentPadding = PaddingValues(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (isTelugu) "భగవద్గీత శ్లోకం • ${sloka.chapter}.${sloka.verse}" else "Bhagavad Gita • ${sloka.chapter}.${sloka.verse}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = DeepMaroon,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = sloka.sourceName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SaffronOrange
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = sloka.sanskritSloka,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (sloka.englishMeaning.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = sloka.englishMeaning,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }

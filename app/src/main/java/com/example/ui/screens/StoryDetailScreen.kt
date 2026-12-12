@@ -699,7 +699,7 @@ fun StoryDetailScreen(
                                 onClick = { selectedEpisodeId = ep.id },
                                 label = {
                                     Text(
-                                        text = (if (!premium && com.example.data.StoryParts.number(story, ep) > 2) "🔒 " else "") + "${ep.episodeNumber}. ${ep.titleTelugu.removePrefix("అధ్యాయం ${ep.episodeNumber}: ")}",
+                                        text = (if (!com.example.data.StoryParts.allowed(com.example.data.StoryParts.number(story, ep), premium)) "🔒 " else "") + "${ep.episodeNumber}. ${ep.titleTelugu.removePrefix("అధ్యాయం ${ep.episodeNumber}: ")}",
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

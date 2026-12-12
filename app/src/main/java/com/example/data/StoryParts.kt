@@ -7,7 +7,11 @@ object StoryParts {
     fun number(story: Story, episode: StoryEpisode): Int =
         story.chapters.flatMap { it.episodes }.indexOfFirst { it.id == episode.id } + 1
 
-    fun allowed(part: Int, premium: Boolean) = part > 0 && (part <= 2 || premium)
+    // Restore the two-part preview and Play Billing together when subscriptions resume.
+    const val subscriptionsEnabled = false
+
+    fun allowed(part: Int, premium: Boolean) =
+        part > 0 && (!subscriptionsEnabled || part <= 2 || premium)
 
     fun expand(story: Story): Story {
         val total = story.chapters.sumOf { it.episodes.size }

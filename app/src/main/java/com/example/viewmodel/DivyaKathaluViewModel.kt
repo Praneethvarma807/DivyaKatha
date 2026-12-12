@@ -8,7 +8,6 @@ import com.example.api.AiProviderMode
 import com.example.api.ApiResult
 import com.example.api.AstronomicalSunTimes
 import com.example.api.ConfigurableAiDevotionalApiService
-import com.example.api.GitaSlokaApiItem
 import com.example.api.NetworkConnectivityMonitor
 import com.example.api.OpenApiRegistry
 import com.example.api.RoomApiCacheStore
@@ -322,8 +321,6 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     val japamalaState: StateFlow<JapamalaUiState> = _japamalaState.asStateFlow()
 
     // Open API Enriched Devotional State (Room-cached & offline-resilient)
-    private val _dailyGitaSloka = MutableStateFlow<GitaSlokaApiItem?>(null)
-    val dailyGitaSloka: StateFlow<GitaSlokaApiItem?> = _dailyGitaSloka.asStateFlow()
 
     private val _activeStoryReference = MutableStateFlow<SacredReferenceSummary?>(null)
     val activeStoryReference: StateFlow<SacredReferenceSummary?> = _activeStoryReference.asStateFlow()
@@ -365,8 +362,6 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
             }
         }
 
-        // Fetch Daily Bhagavad Gita Sloka from Open API (served from Room cache offline)
-        loadDailyGitaSloka()
 
         viewModelScope.launch {
             repository.userSettings.collect { settings ->
@@ -1124,20 +1119,6 @@ class DivyaKathaluViewModel(application: Application) : AndroidViewModel(applica
     }
 
     // --- Open API Loaders (Cached in Room with Offline Fallback) ---
-    fun loadDailyGitaSloka() {
-        viewModelScope.launch {
-            val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-            val featuredPairs = listOf(
-                2 to 47, 4 to 7, 4 to 8, 9 to 22, 18 to 66, 2 to 20, 6 to 5, 11 to 32, 12 to 13, 15 to 15
-            )
-            val (chapter, verse) = featuredPairs[dayOfYear % featuredPairs.size]
-            when (val res = openApiRegistry.bhagavatamApi.fetchDailyGitaSloka(chapter, verse)) {
-                is ApiResult.Success -> _dailyGitaSloka.value = res.data
-                else -> Unit
-            }
-        }
-    }
-
     fun loadStoryOpenApiReference(story: Story) {
         storyReferenceJob?.cancel()
         storyReferenceJob = viewModelScope.launch {

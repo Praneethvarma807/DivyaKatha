@@ -3,7 +3,6 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -53,7 +52,6 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelfImprovement
@@ -96,7 +94,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.AppLanguage
 import com.example.model.AppRoute
-import com.example.service.DevotionalNotificationHelper
 import com.example.service.LocalAppStrings
 import com.example.service.MultilingualSearchService
 import com.example.ui.components.DevotionalTopBar
@@ -678,12 +675,10 @@ fun SettingsAndOfflineScreen(
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val downloads by viewModel.downloadedStories.collectAsStateWithLifecycle()
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
-    val mantraSessions by viewModel.mantraSessions.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val isTelugu = selectedLanguage == AppLanguage.TELUGU
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Settings & Language, 1 = Offline, 2 = Bookmarks
-    var editableName by remember(settings.displayName) { mutableStateOf(settings.displayName) }
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
 
     if (showLogoutConfirmDialog) {
@@ -736,19 +731,6 @@ fun SettingsAndOfflineScreen(
         )
     }
 
-    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            DevotionalNotificationHelper.sendDevotionalReminder(
-                context,
-                "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
-                "Sri Rama Jayam! Time for your daily devotional reading & chanting."
-            )
-            Toast.makeText(context, "Reminder sent!", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, "Notification permission denied.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -757,7 +739,7 @@ fun SettingsAndOfflineScreen(
         if (onBack != null) {
             DevotionalTopBar(
                 titleTelugu = strings.settingsTitle,
-                subtitleTelugu = "${selectedLanguage.nativeName} • ${settings.displayName}",
+                subtitleTelugu = selectedLanguage.nativeName,
                 onBack = onBack
             )
         } else {
@@ -783,7 +765,7 @@ fun SettingsAndOfflineScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(strings.settingsTitle, style = MaterialTheme.typography.titleLarge, color = BrightGold)
                         Text(
-                            text = "${settings.displayName} • ${selectedLanguage.nativeName} • ${mantraSessions.size} sessions",
+                            text = selectedLanguage.nativeName,
                             style = MaterialTheme.typography.labelSmall,
                             color = SoftIvory.copy(alpha = 0.85f)
                         )
@@ -1042,33 +1024,6 @@ fun SettingsAndOfflineScreen(
                         }
                     }
 
-                    // Display Name (Local Device Preference — No Account)
-                    item {
-                        TempleCard {
-                            Text("Display Name (Local Device)", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = editableName,
-                                    onValueChange = { editableName = it },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(
-                                    onClick = {
-                                        if (editableName.isNotBlank()) {
-                                            viewModel.updateSettings { it.copy(displayName = editableName.trim()) }
-                                            Toast.makeText(context, "${strings.saveLabel} ✓", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DeepMaroon, contentColor = BrightGold)
-                                ) {
-                                    Text(strings.saveLabel)
-                                }
-                            }
-                        }
-                    }
-
                     // Appearance & Font Size
                     item {
                         TempleCard {
@@ -1095,61 +1050,6 @@ fun SettingsAndOfflineScreen(
                                 onValueChange = { scale -> viewModel.updateSettings { it.copy(fontSizeScale = scale) } },
                                 valueRange = 0.85f..1.5f
                             )
-                        }
-                    }
-
-                    // Devotional Reminders
-                    item {
-                        TempleCard {
-                            Text(strings.remindersTitle, style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(6.dp))
-                            ReminderToggleRow("Morning Pooja Reminder", settings.morningPoojaReminder) { v ->
-                                viewModel.updateSettings { it.copy(morningPoojaReminder = v) }
-                            }
-                            ReminderToggleRow("Evening Pooja Reminder", settings.eveningPoojaReminder) { v ->
-                                viewModel.updateSettings { it.copy(eveningPoojaReminder = v) }
-                            }
-                            ReminderToggleRow("Daily Mantra Chanting Reminder", settings.dailyMantraReminder) { v ->
-                                viewModel.updateSettings { it.copy(dailyMantraReminder = v) }
-                            }
-                            ReminderToggleRow("Daily Devotional Story Reminder", settings.dailyStoryReminder) { v ->
-                                viewModel.updateSettings { it.copy(dailyStoryReminder = v) }
-                            }
-                            ReminderToggleRow("Festival Calendar Alerts", settings.festivalReminder) { v ->
-                                viewModel.updateSettings { it.copy(festivalReminder = v) }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                                        if (granted) {
-                                            DevotionalNotificationHelper.sendDevotionalReminder(
-                                                context,
-                                                "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
-                                                "Sri Rama Jayam! Time for daily devotional reading & mantra chanting."
-                                            )
-                                            Toast.makeText(context, "Reminder sent!", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                    } else {
-                                        DevotionalNotificationHelper.sendDevotionalReminder(
-                                            context,
-                                            "${strings.appTitle} — ${strings.dailyBhaktiBadge}",
-                                            "Sri Rama Jayam! Time for daily devotional reading & mantra chanting."
-                                        )
-                                        Toast.makeText(context, "Reminder sent!", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("test_notification_button")
-                            ) {
-                                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(strings.testReminderButton)
-                            }
                         }
                     }
 
@@ -1204,26 +1104,6 @@ fun SettingsAndOfflineScreen(
                         }
                     }
 
-                    // About Divya Kathalu
-                    item {
-                        TempleCard(modifier = Modifier.testTag("about_app_card")) {
-                            Text(
-                                text = if (isTelugu) "దివ్య కథలు గురించి" else "About Divya Kathalu",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = if (isTelugu) {
-                                    "దివ్య కథలు – భక్తి కథలు (v1.0)\nరామాయణం, భాగవతం, మహాభారతం, హనుమాన్ చరిత్ర, భక్తి గీతాలు, జపమాల, తెలుగు పంచాంగం, పుణ్యక్షేత్ర దర్శిని, ప్రార్థన డైరీ మరియు వ్రతాల ట్రాకర్."
-                                } else {
-                                    "Divya Kathalu (v1.0)\nExplore Ramayanam, Bhagavatam, Mahabharatam, Hanuman Charitra, Bhakthi & Sadhanai guides, devotional songs, Japamala, Telugu Panchangam, Sacred Temples, Prayer Journal, and Vratham Tracker."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
 
                 1 -> {
@@ -1308,23 +1188,5 @@ fun SettingsAndOfflineScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ReminderToggleRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

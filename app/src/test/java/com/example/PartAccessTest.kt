@@ -10,7 +10,8 @@ class PartAccessTest {
         assertFalse(StoryParts.allowed(0, true))
         assertTrue(StoryParts.allowed(1, false))
         assertTrue(StoryParts.allowed(2, false))
-        assertFalse(StoryParts.allowed(3, false))
+        assertTrue(StoryParts.allowed(3, false))
+        assertTrue(StoryParts.allowed(48, false))
         assertTrue(StoryParts.allowed(3, true))
     }
 

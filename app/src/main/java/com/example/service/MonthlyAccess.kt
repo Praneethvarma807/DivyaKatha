@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.app.Activity
+import com.example.data.StoryParts
 import android.content.Context
 import com.android.billingclient.api.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,13 +17,14 @@ class MonthlyAccess(context: Context) : BillingClientStateListener {
     private var connecting = false
     private var closed = false
     private var account: String? = null
-    private val client = BillingClient.newBuilder(context.applicationContext)
+    private val billing = lazy { BillingClient.newBuilder(context.applicationContext)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .enableAutoServiceReconnection()
         .setListener { result, _ ->
             if (result.responseCode == BillingClient.BillingResponseCode.USER_CANCELED) message.value = ""
             else refresh()
-        }.build()
+        }.build() }
+    private val client by billing
 
     private fun id(user: String) = MessageDigest.getInstance("SHA-256")
         .digest(user.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -39,6 +41,7 @@ class MonthlyAccess(context: Context) : BillingClientStateListener {
     }
 
     fun refresh() {
+        if (!StoryParts.subscriptionsEnabled) return
         val user = account ?: return
         if (closed) return
         if (!client.isReady) {
@@ -87,6 +90,7 @@ class MonthlyAccess(context: Context) : BillingClientStateListener {
     }
 
     fun subscribe(activity: Activity) {
+        if (!StoryParts.subscriptionsEnabled) return
         val user = account ?: return
         val plan = offer() ?: return refresh()
         val item = BillingFlowParams.ProductDetailsParams.newBuilder()
@@ -100,5 +104,5 @@ class MonthlyAccess(context: Context) : BillingClientStateListener {
         if (result.responseCode == 0) refresh() else message.value = "Google Play is unavailable."
     }
     override fun onBillingServiceDisconnected() { connecting = false }
-    fun close() { closed = true; client.endConnection() }
+    fun close() { closed = true; if (billing.isInitialized()) client.endConnection() }
 }
