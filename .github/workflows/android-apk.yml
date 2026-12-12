@@ -47,11 +47,8 @@ jobs:
           elif [ -f "app/build.gradle.kts" ] || [ -f "app/build.gradle" ]; then
             MODE="native"
             ANDROID_DIR="."
-            if [ -f "package.json" ]; then
-              HAS_NODE="true"
-            else
-              HAS_NODE="false"
-            fi
+            # Root package.json is for Firestore tests only.
+            HAS_NODE="false"
             echo "Detected Native Android Gradle project at repository root (.)"
           else
             echo "::error::Could not locate an Android Gradle project at repository root or android/."
